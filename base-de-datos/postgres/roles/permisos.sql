@@ -80,9 +80,9 @@ GRANT SELECT ON usuarios, productos, pastelerias, postulaciones TO ed_archivos;
 GRANT UPDATE (foto, actualizado_en) ON productos TO ed_archivos;
 GRANT UPDATE (foto_chef, foto_local, actualizado_en) ON pastelerias TO ed_archivos;
 
--- ---------- 8. Postulaciones: postular y aprobar (crea la pastelería y cambia el rol) ----------
+-- ---------- 8. Postulaciones: postular y aprobar (crea la pastelería) ----------
+-- El rol ya no lo cambia Postulaciones: lo cambia Usuarios al recibir el evento POSTULACION_APROBADA
 GRANT SELECT ON usuarios TO ed_postulaciones;
-GRANT UPDATE (rol, actualizado_en) ON usuarios TO ed_postulaciones;
 GRANT SELECT, INSERT, UPDATE ON postulaciones TO ed_postulaciones;
 GRANT SELECT, INSERT ON pastelerias TO ed_postulaciones;
 GRANT USAGE ON SEQUENCE postulaciones_numero_seq TO ed_postulaciones;

@@ -45,6 +45,10 @@ public class Usuario {
     @Column(name = "dos_pasos_metodo", columnDefinition = "metodo_dos_pasos", nullable = false)
     private MetodoDosPasos dosPasosMetodo = MetodoDosPasos.correo;
 
+    // Pastelería de la cuenta (si es pastelería). La anota el evento POSTULACION_APROBADA.
+    @Column(name = "pasteleria_id")
+    private UUID pasteleriaId;
+
     @Column(name = "acepta_ofertas", nullable = false)
     private boolean aceptaOfertas;
 
@@ -73,6 +77,9 @@ public class Usuario {
     public UUID getId() { return id; }
     public String getFirebaseUid() { return firebaseUid; }
     public Rol getRol() { return rol; }
+    public void setRol(Rol rol) { this.rol = rol; }
+    public UUID getPasteleriaId() { return pasteleriaId; }
+    public void setPasteleriaId(UUID pasteleriaId) { this.pasteleriaId = pasteleriaId; }
     public String getNombre() { return nombre; }
     public void setNombre(String nombre) { this.nombre = nombre; }
     public String getCorreo() { return correo; }

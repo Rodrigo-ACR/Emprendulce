@@ -27,6 +27,8 @@ spring:
     producer:
       properties:
         max.block.ms: 3000      # si Kafka está caído, no congela la petición
+    consumer:
+      auto-offset-reset: earliest   # si Usuarios estaba apagado, al volver procesa lo que se perdió
   security:
     oauth2:
       resourceserver:
@@ -48,6 +50,7 @@ emprendulce:
     dispositivo-confiable: 30d
   kafka:
     tema-seguridad: seguridad.eventos
+    tema-postulaciones: postulaciones.eventos
 
 management:
   endpoints:

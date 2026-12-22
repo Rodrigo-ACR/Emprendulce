@@ -43,7 +43,16 @@ class PostulacionesTest {
 
     RequestPostProcessor como(String uid) {
         redis.opsForValue().set("ed:2fa:ok:" + uid + ":100", "codigo");
+        dejarPersona(uid);
         return jwt().jwt(j -> j.subject(uid).claim("auth_time", 100));
+    }
+
+    // Hace lo que hace Usuarios al iniciar sesión: deja ed:persona:<uid> en Redis (sacado de los datos de prueba)
+    void dejarPersona(String uid) {
+        db.queryForList("""
+                select json_build_object('id', id, 'nombre', nombre, 'correo', correo, 'rol', rol, 'pasteleriaId', pasteleria_id)::text
+                from emprendulce.usuarios where firebase_uid = ?""", String.class, uid)
+          .forEach(p -> redis.opsForValue().set("ed:persona:" + uid, p));
     }
 
     /** Postulación de ejemplo con archivos de la carpeta de la persona indicada. */
@@ -60,8 +69,6 @@ class PostulacionesTest {
     static void limpiar(@Autowired JdbcTemplate d) {
         d.update("delete from emprendulce.pastelerias where rut in ('11111111-1', '76543210-3')");
         d.update("delete from emprendulce.postulaciones where rut in ('11111111-1', '76543210-3')");
-        d.update("update emprendulce.usuarios set rol = 'cliente', dos_pasos_activa = false where id = '" + ANDREA + "'");
-        d.update("update emprendulce.usuarios set rol = 'cliente', dos_pasos_activa = true where id = '" + CAMILA + "'");
     }
 
     @Test @Order(1)
@@ -127,10 +134,6 @@ class PostulacionesTest {
         var admin = como("fb-admin-001");
         mvc.perform(patch("/postulaciones/admin/" + idAndrea).with(admin).contentType(MediaType.APPLICATION_JSON).content("{\"aprobar\":false,\"motivo\":\"no\"}"))
            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensaje").value(startsWith("Escribe el motivo")));
-        // Andrea tiene un ingreso abierto como clienta (marca "directo", sin código)
-        redis.opsForValue().set("ed:2fa:ok:fb-andrea-004:55", "directo");
-        redis.opsForSet().add("ed:2fa:ingresos:fb-andrea-004", "55");
-        var andreaComoClienta = jwt().jwt(j -> j.subject("fb-andrea-004").claim("auth_time", 55));
         mvc.perform(patch("/postulaciones/admin/" + idAndrea).with(admin).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"aprobar\":true,\"producto\":\"queque de naranja\"}"))
            .andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("aprobada"))
@@ -138,13 +141,12 @@ class PostulacionesTest {
         verify(kafka).send(eq("postulaciones.eventos"), contains("P-"), contains("POSTULACION_APROBADA"));
         // El correo va como texto en el evento (en la base es citext y no debe salir como objeto)
         verify(kafka).send(eq("postulaciones.eventos"), contains("P-"), contains("\"correo\":\"andrea@gmail.com\""));
-        // Andrea ahora es pastelería, con dos pasos activos, y su pastelería quedó en Maipú
-        var u = db.queryForMap("select rol::text rol, dos_pasos_activa from emprendulce.usuarios where id = ?::uuid", ANDREA);
-        assertThat(u.get("rol")).isEqualTo("pasteleria");
-        assertThat(u.get("dos_pasos_activa")).isEqualTo(true);
-        // Su ingreso de clienta quedó cortado: para el panel tiene que volver a entrar con código (hallazgo 5)
-        assertThat(redis.hasKey("ed:2fa:ok:fb-andrea-004:55")).isFalse();
-        mvc.perform(get("/postulaciones/mia").with(andreaComoClienta)).andExpect(status().isUnauthorized());
+        // El evento lleva a quién aprobar y su pastelería: con eso Usuarios cambia el rol (Postulaciones ya no toca esa tabla)
+        verify(kafka).send(eq("postulaciones.eventos"), contains("P-"), contains("\"usuarioId\":\"" + ANDREA + "\""));
+        verify(kafka).send(eq("postulaciones.eventos"), contains("P-"), contains("\"pasteleriaId\":\""));
+        // Postulaciones no cambió el rol directo en la tabla de usuarios
+        assertThat(db.queryForObject("select rol::text from emprendulce.usuarios where id = ?::uuid", String.class, ANDREA)).isEqualTo("cliente");
+        // Su pastelería quedó en Maipú
         var pa = db.queryForMap("select nombre, comuna, round(ST_Y(ubicacion::geometry)::numeric, 2) lat, historia from emprendulce.pastelerias where slug = 'dulzura-andina'");
         assertThat(pa.get("comuna")).isEqualTo("Maipú");
         assertThat(pa.get("lat").toString()).isEqualTo("-33.51");

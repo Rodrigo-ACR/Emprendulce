@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app import bd, conocimiento, embeddings, herramientas, main, memoria, miga, modelo
 from app.config import config
-from conftest import token
+from conftest import token, _dejar_persona
 
 CLIENTE = TestClient(main.app)
 
@@ -43,12 +43,24 @@ def test_pasteleria_con_marca_de_clienta_no_entra():
     # Una marca "directo" (de cuando era clienta, sin código) no sirve para una pastelería (hallazgo 5)
     t = token("fb-rosa-002", auth_time=777, verificado=False)
     bd.cache().set("ed:2fa:ok:fb-rosa-002:777", "directo")
+    _dejar_persona("fb-rosa-002")   # sus datos sí están: lo que falla es el nivel de la marca
     r = CLIENTE.get("/miga/inicio", headers={"Authorization": f"Bearer {t}"})
     assert r.status_code == 401
     # Una clienta sin dos pasos sí entra con esa marca
     t2 = token("fb-camila-003", auth_time=778, verificado=False)
     bd.cache().set("ed:2fa:ok:fb-camila-003:778", "directo")
+    _dejar_persona("fb-camila-003")
     assert CLIENTE.get("/miga/inicio", headers={"Authorization": f"Bearer {t2}"}).status_code == 200
+
+
+def test_sin_datos_de_persona_en_redis_no_entra():
+    # Tiene la marca de dos pasos, pero Usuarios no dejó sus datos (o vencieron): debe volver a iniciar sesión
+    t = token("fb-camila-003", auth_time=779)
+    bd.cache().delete("ed:persona:fb-camila-003")
+    assert CLIENTE.get("/miga/inicio", headers={"Authorization": f"Bearer {t}"}).status_code == 401
+    # Y si el valor viene dañado, tampoco
+    bd.cache().set("ed:persona:fb-camila-003", "{no es json")
+    assert CLIENTE.get("/miga/inicio", headers={"Authorization": f"Bearer {t}"}).status_code == 401
 
 
 def test_textos_de_la_base_no_cierran_la_etiqueta_datos():

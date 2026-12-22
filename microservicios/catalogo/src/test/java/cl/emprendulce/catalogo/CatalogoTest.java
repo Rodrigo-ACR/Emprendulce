@@ -35,7 +35,16 @@ class CatalogoTest {
     RequestPostProcessor token(String uid, boolean verificado) {
         if (verificado) redis.opsForValue().set("ed:2fa:ok:" + uid + ":100", "codigo");
         else redis.delete("ed:2fa:ok:" + uid + ":100");
+        dejarPersona(uid);
         return jwt().jwt(j -> j.subject(uid).claim("auth_time", 100));
+    }
+
+    // Hace lo que hace Usuarios al iniciar sesión: deja ed:persona:<uid> en Redis (sacado de los datos de prueba)
+    void dejarPersona(String uid) {
+        db.queryForList("""
+                select json_build_object('id', id, 'nombre', nombre, 'correo', correo, 'rol', rol, 'pasteleriaId', pasteleria_id)::text
+                from emprendulce.usuarios where firebase_uid = ?""", String.class, uid)
+          .forEach(p -> redis.opsForValue().set("ed:persona:" + uid, p));
     }
 
     static final String FORM = """

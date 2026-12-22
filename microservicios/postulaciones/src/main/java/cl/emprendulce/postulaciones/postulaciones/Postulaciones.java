@@ -6,7 +6,6 @@ import cl.emprendulce.postulaciones.comun.Rut;
 import java.text.Normalizer;
 import java.util.*;
 import java.util.regex.Pattern;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -28,13 +27,11 @@ public class Postulaciones {
     private final NamedParameterJdbcTemplate db;
     private final Geocodificador geo;
     private final JsonMapper json;
-    private final StringRedisTemplate redis;
 
-    public Postulaciones(NamedParameterJdbcTemplate db, Geocodificador geo, JsonMapper json, StringRedisTemplate redis) {
+    public Postulaciones(NamedParameterJdbcTemplate db, Geocodificador geo, JsonMapper json) {
         this.db = db;
         this.geo = geo;
         this.json = json;
-        this.redis = redis;
     }
 
     /** Lo que se necesita para mandar el correo después de cada paso. */
@@ -167,34 +164,17 @@ public class Postulaciones {
                         .addValue("rut", po.get("rut")).addValue("historia", po.get("descripcion"))
                         .addValue("dir", direccion.isBlank() ? po.get("comuna") : direccion).addValue("comuna", po.get("comuna"))
                         .addValue("lat", punto.lat()).addValue("lng", punto.lng()), UUID.class);
-        // El trigger usuarios_dos_pasos deja activa la verificación en dos pasos al pasar a pastelería
-        db.update("update emprendulce.usuarios set rol = 'pasteleria', actualizado_en = now() where id = :u", Map.of("u", po.get("usuario_id")));
         db.update("update emprendulce.postulaciones set estado = 'aprobada', revisada_por = :a where id = :id", Map.of("a", admin.id(), "id", id));
-        cerrarIngresosAbiertos(po.get("usuario_id"));
+        // El cambio de rol a pastelería ya no se hace aquí: lo hace Usuarios (dueño de esa tabla) al recibir
+        // el evento POSTULACION_APROBADA, que lleva usuarioId y pasteleriaId. Usuarios también corta
+        // las sesiones de clienta, para que el panel pida el código (auditoría, hallazgo 5).
         String producto = d.producto() == null || d.producto().isBlank() ? "propuesta" : d.producto().strip();
         return new Aviso("POSTULACION_APROBADA", numero, Map.of("correo", po.get("correo"), "nombre", po.get("nombre"),
-                "pasteleria", nombre, "producto", producto, "slug", slug, "pasteleriaId", pasteleria.toString(), "ubicacion", punto.origen()));
+                "pasteleria", nombre, "producto", producto, "slug", slug, "pasteleriaId", pasteleria.toString(), "ubicacion", punto.origen(),
+                "usuarioId", po.get("usuario_id").toString()));
     }
 
     // ------------------------------------------------------------------ ayudantes
-
-    /**
-     * Al pasar a pastelería, borra las marcas de sesión que tenía como clienta (hallazgo 5 de la auditoría).
-     * Esas marcas dicen "directo" (entró sin código); si quedaran, alguien con su contraseña robada
-     * tendría el panel sin código. Sin marca, el próximo uso pide iniciar sesión con el código.
-     */
-    void cerrarIngresosAbiertos(Object usuarioId) {
-        String uid = db.queryForObject("select firebase_uid from emprendulce.usuarios where id = :u",
-                Map.of("u", usuarioId), String.class);
-        if (uid == null) return;
-        // Esta parte recorre la lista de ingresos de la cuenta (la arma Usuarios) y borra cada marca
-        String lista = "ed:2fa:ingresos:" + uid;
-        Set<String> ingresos = redis.opsForSet().members(lista);
-        if (ingresos != null) {
-            for (String at : ingresos) redis.delete("ed:2fa:ok:" + uid + ":" + at);
-        }
-        redis.delete(lista);
-    }
 
     /**
      * Dirección corta para la página de la pastelería: "Dulzura Andina" -> "dulzura-andina".

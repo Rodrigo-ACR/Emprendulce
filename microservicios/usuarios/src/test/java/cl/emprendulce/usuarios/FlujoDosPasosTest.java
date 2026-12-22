@@ -272,6 +272,38 @@ class FlujoDosPasosTest {
         mvc.perform(post("/usuarios/sesion").with(ingreso)).andExpect(jsonPath("$.pideCodigo").value(true));
     }
 
+    @Autowired cl.emprendulce.usuarios.eventos.ConsumidorPostulaciones consumidor;
+
+    @Test @Order(16)
+    void personaQuedaEnRedisAlIniciarSesion() throws Exception {
+        // Andrea (clienta, sin dos pasos) inicia sesión: sus datos quedan en Redis para los demás servicios
+        mvc.perform(post("/usuarios/sesion").with(token("fb-andrea-004", 20, "andrea@gmail.com"))).andExpect(jsonPath("$.pideCodigo").value(false));
+        String persona = redis.opsForValue().get("ed:persona:fb-andrea-004");
+        assertThat(persona).contains("\"rol\":\"cliente\"").contains("\"pasteleriaId\":null").doesNotContain("telefono");
+    }
+
+    @Test @Order(17)
+    void aprobarPostulacionLaVuelvePasteleria() throws Exception {
+        // Andrea es clienta con una sesión abierta (marca "directo")
+        mvc.perform(post("/usuarios/sesion").with(token("fb-andrea-004", 30, "andrea@gmail.com"))).andExpect(jsonPath("$.pideCodigo").value(false));
+        assertThat(redis.hasKey("ed:2fa:ok:fb-andrea-004:30")).isTrue();
+        String andrea = db.queryForObject("select id::text from emprendulce.usuarios where firebase_uid = 'fb-andrea-004'", String.class);
+        // Llega el evento de Postulaciones
+        consumidor.procesar("{\"tipo\":\"POSTULACION_APROBADA\",\"postulacion\":\"PO-1\",\"usuarioId\":\"" + andrea
+                + "\",\"pasteleriaId\":\"00000000-0000-0000-0000-0000000000e9\"}");
+        // Ahora es pastelería, con su pastelería, dos pasos activos (trigger) y sin la sesión de clienta
+        var u = db.queryForMap("select rol::text rol, pasteleria_id::text pa, dos_pasos_activa from emprendulce.usuarios where id = ?::uuid", andrea);
+        assertThat(u.get("rol")).isEqualTo("pasteleria");
+        assertThat(u.get("pa")).isEqualTo("00000000-0000-0000-0000-0000000000e9");
+        assertThat(u.get("dos_pasos_activa")).isEqualTo(true);
+        assertThat(redis.hasKey("ed:2fa:ok:fb-andrea-004:30")).isFalse();
+        assertThat(redis.opsForValue().get("ed:persona:fb-andrea-004")).contains("\"rol\":\"pasteleria\"");
+        // Si vuelve a entrar, ahora le pide el código
+        mvc.perform(post("/usuarios/sesion").with(token("fb-andrea-004", 31, "andrea@gmail.com"))).andExpect(jsonPath("$.pideCodigo").value(true));
+        // Lo deja como estaba para las demás pruebas
+        db.update("update emprendulce.usuarios set rol = 'cliente', dos_pasos_activa = false, pasteleria_id = null where id = ?::uuid", andrea);
+    }
+
     @AfterAll
     static void borrar(@Autowired JdbcTemplate d, @Autowired StringRedisTemplate r) {
         d.update("delete from emprendulce.sesiones_dispositivo");

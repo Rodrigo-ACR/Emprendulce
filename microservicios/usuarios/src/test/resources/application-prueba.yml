@@ -3,6 +3,9 @@ spring:
     url: jdbc:postgresql://localhost:5432/ed
     username: emprendulce
     password: prueba
+  kafka:
+    listener:
+      auto-startup: false   # en las pruebas el consumidor se llama directo, sin Kafka
   data:
     redis:
       port: 6380

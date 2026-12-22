@@ -11,11 +11,14 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Corre antes de cada ruta del panel y revisa, en orden:
  * 1. Que este ingreso ya pasó los dos pasos (la marca que deja Usuarios en Redis).
- * 2. Que la cuenta sea de una pastelería activa, y cuál es.
+ * 2. Que la cuenta sea de una pastelería (lo dice ed:persona:<uid>, que escribe Usuarios en Redis;
+ *    ya no se lee la tabla de usuarios) y que esa pastelería no esté suspendida.
  * Si todo está bien, deja el id de la pastelería en la petición para que el controlador lo use.
  */
 @Component
@@ -26,10 +29,12 @@ public class FiltroPanel implements HandlerInterceptor {
 
     private final StringRedisTemplate redis;
     private final NamedParameterJdbcTemplate db;
+    private final JsonMapper json;
 
-    public FiltroPanel(StringRedisTemplate redis, NamedParameterJdbcTemplate db) {
+    public FiltroPanel(StringRedisTemplate redis, NamedParameterJdbcTemplate db, JsonMapper json) {
         this.redis = redis;
         this.db = db;
+        this.json = json;
     }
 
     @Override
@@ -43,15 +48,28 @@ public class FiltroPanel implements HandlerInterceptor {
         if (!"codigo".equals(nivel) && !"dispositivo".equals(nivel)) {
             return negar(resp, 401, "Falta la verificación en dos pasos.");
         }
-        // 2. ¿Es dueña de una pastelería activa?
-        List<UUID> ids = db.query("""
-                select p.id from emprendulce.pastelerias p join emprendulce.usuarios u on u.id = p.usuario_id
-                where u.firebase_uid = :uid and u.rol = 'pasteleria' and u.eliminado_en is null and p.estado <> 'suspendida'""",
-                new MapSqlParameterSource("uid", token.getSubject()), (r, i) -> r.getObject("id", UUID.class));
+        // 2a. ¿Quién es? Lo dejó Usuarios en Redis; sin eso, que vuelva a iniciar sesión
+        UUID pasteleria;
+        String valor = redis.opsForValue().get("ed:persona:" + token.getSubject());
+        if (valor == null) {
+            return negar(resp, 401, "Falta la verificación en dos pasos.");
+        }
+        try {
+            JsonNode n = json.readTree(valor);
+            if (!"pasteleria".equals(n.path("rol").asText()) || n.path("pasteleriaId").isNull()) {
+                return negar(resp, 403, "Esta parte es solo para pastelerías.");
+            }
+            pasteleria = UUID.fromString(n.path("pasteleriaId").asText());
+        } catch (IllegalArgumentException | tools.jackson.core.JacksonException e) {
+            return negar(resp, 401, "Falta la verificación en dos pasos.");
+        }
+        // 2b. ¿Su pastelería sigue activa? (la tabla de pastelerías es de este servicio hasta que exista Tiendas)
+        List<UUID> ids = db.query("select id from emprendulce.pastelerias where id = :id and estado <> 'suspendida'",
+                new MapSqlParameterSource("id", pasteleria), (r, i) -> r.getObject("id", UUID.class));
         if (ids.isEmpty()) {
             return negar(resp, 403, "Esta parte es solo para pastelerías.");
         }
-        req.setAttribute(PASTELERIA, ids.get(0));
+        req.setAttribute(PASTELERIA, pasteleria);
         req.setAttribute(UID, token.getSubject());
         return true;
     }

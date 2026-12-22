@@ -17,7 +17,8 @@ public class Sesiones {
     private final Dispositivos dispositivos;
     private final Eventos eventos;
 
-    public Sesiones(UsuarioRepositorio usuarios, CodigoDosPasos codigos, Dispositivos dispositivos, Eventos eventos) {
+    public Sesiones(UsuarioRepositorio usuarios, CodigoDosPasos codigos, Dispositivos dispositivos, Eventos eventos, Personas personas) {
+        this.personas = personas;
         this.usuarios = usuarios;
         this.codigos = codigos;
         this.dispositivos = dispositivos;
@@ -25,6 +26,8 @@ public class Sesiones {
     }
 
     /** Respuesta del inicio de sesión: si pide código, a qué correo (oculto) o la persona ya verificada. */
+    private final Personas personas;
+
     public record ResultadoSesion(boolean pideCodigo, String correoOculto, Usuario usuario) {}
 
     /** Busca a la persona del token. Si no tiene perfil todavía, responde 404 "Completa tu registro". */
@@ -85,16 +88,19 @@ public class Sesiones {
         boolean pide = u.isDosPasosActiva() || u.dosPasosObligatoria();
         if (!pide) {
             codigos.marcarVerificada(token.getSubject(), token.getClaim("auth_time"), CodigoDosPasos.DIRECTO);
+            personas.publicar(u);   // los demás servicios ya saben quién es
             return new ResultadoSesion(false, null, u);
         }
         if (dispositivos.esConfiable(u.getId(), cookieDispositivo)) {
             codigos.marcarVerificada(token.getSubject(), token.getClaim("auth_time"), CodigoDosPasos.DISPOSITIVO);
+            personas.publicar(u);
             return new ResultadoSesion(false, null, u);
         }
 
         // 2. Si este mismo ingreso ya había pasado el código (por ejemplo, recargó la página), no lo pide otra vez.
         //    Ojo: una marca "directo" (de cuando era clienta sin dos pasos) NO cuenta: ahí sí pide el código.
         if (CodigoDosPasos.pasoSegundoPaso(codigos.nivel(token.getSubject(), token.getClaim("auth_time")))) {
+            personas.publicar(u);
             return new ResultadoSesion(false, null, u);
         }
 
@@ -129,6 +135,7 @@ public class Sesiones {
         // 2. Calzó: marca el ingreso como verificado y avisa (correo 03, nuevo inicio de sesión).
         // 3. Si marcó "Confiar 30 días", guarda el dispositivo y devuelve la cookie.
         codigos.marcarVerificada(token.getSubject(), token.getClaim("auth_time"), CodigoDosPasos.CON_CODIGO);
+        personas.publicar(u);
         eventos.publicar("DISPOSITIVO_NUEVO", id, Map.of(
                 "correo", u.getCorreo(), "nombre", u.getNombre(), "dispositivo", Dispositivos.describir(agente)));
         return confiar ? dispositivos.confiar(u.getId(), agente) : null;
