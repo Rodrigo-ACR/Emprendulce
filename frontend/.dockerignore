@@ -1,0 +1,9 @@
+# Lo que no entra a la imagen de Docker.
+# frontend/.env SÍ entra a la etapa de construcción: solo tiene los datos públicos de Firebase (VITE_...),
+# que igual terminan dentro del JavaScript de la web. Nunca pongas secretos en ese archivo.
+node_modules
+dist
+.env.local
+.git
+src/_prueba
+prueba.html

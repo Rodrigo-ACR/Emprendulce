@@ -1,0 +1,100 @@
+/* =====================================================================
+   Un usuario de PostgreSQL por microservicio, con solo los permisos que usa
+   (hallazgo 6 de la auditoría).
+
+   Antes todos entraban con la cuenta dueña de la base (que en Docker es superusuario):
+   si un servicio quedaba comprometido, se abría todo. Ahora cada uno ve y cambia
+   solo sus tablas, y nadie puede borrar ni cambiar la estructura.
+
+   Lo corre "12 usuarios por servicio.sh" (al crear la base) o cambiar-claves.ps1
+   (en una base que ya existe). Las claves llegan como variables de psql, nunca escritas aquí:
+     psql -v c_usuarios=... -v c_catalogo=... -v c_pedidos=... -v c_archivos=...
+          -v c_postulaciones=... -v c_reportes=... -v c_miga=... -f permisos.sql
+   Se puede correr las veces que quieras: crea lo que falta y deja las claves nuevas.
+   ===================================================================== */
+\set ON_ERROR_STOP on
+SET search_path TO emprendulce, public;
+
+-- ---------- 1. Crear los usuarios (si no existen) y ponerles su clave ----------
+SELECT format('CREATE ROLE %I LOGIN', r) FROM unnest(ARRAY['ed_usuarios','ed_catalogo','ed_pedidos','ed_archivos',
+       'ed_postulaciones','ed_reportes','ed_miga']) r
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) \gexec
+
+ALTER ROLE ed_usuarios      LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'c_usuarios';
+ALTER ROLE ed_catalogo      LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'c_catalogo';
+ALTER ROLE ed_pedidos       LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'c_pedidos';
+ALTER ROLE ed_archivos      LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'c_archivos';
+ALTER ROLE ed_postulaciones LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'c_postulaciones';
+ALTER ROLE ed_reportes      LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'c_reportes';
+ALTER ROLE ed_miga          LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'c_miga';
+
+-- ---------- 2. Partir de cero: nadie tiene nada que no se le dé abajo ----------
+REVOKE ALL ON SCHEMA emprendulce FROM PUBLIC;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+DO $$
+DECLARE r TEXT;
+BEGIN
+  FOREACH r IN ARRAY ARRAY['ed_usuarios','ed_catalogo','ed_pedidos','ed_archivos','ed_postulaciones','ed_reportes','ed_miga'] LOOP
+    EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA emprendulce FROM %I', r);
+    EXECUTE format('REVOKE ALL ON ALL SEQUENCES IN SCHEMA emprendulce FROM %I', r);
+    EXECUTE format('GRANT USAGE ON SCHEMA emprendulce TO %I', r);
+    -- Los triggers nombran las tablas sin "emprendulce.": cada usuario busca primero en ese esquema
+    EXECUTE format('ALTER ROLE %I SET search_path = emprendulce, public', r);
+    -- Cada uno solo puede abrir pocas conexiones (frena a un servicio que se descontrola)
+    EXECUTE format('ALTER ROLE %I CONNECTION LIMIT 20', r);
+  END LOOP;
+END $$;
+
+-- ---------- 3. Los triggers de auditoría y de estrellas corren con permisos de la dueña ----------
+-- Así ningún servicio puede escribir directo en "auditoria" (no puede inventar ni borrar registros),
+-- pero sus cambios igual quedan anotados.
+ALTER FUNCTION tg_auditar()             SECURITY DEFINER SET search_path = emprendulce, public;
+ALTER FUNCTION tg_recalcular_estrellas() SECURITY DEFINER SET search_path = emprendulce, public;
+REVOKE ALL ON FUNCTION tg_auditar(), tg_recalcular_estrellas() FROM PUBLIC;
+
+-- ---------- 4. Usuarios: cuentas y dispositivos de confianza ----------
+GRANT SELECT, INSERT, UPDATE ON usuarios TO ed_usuarios;
+GRANT SELECT, INSERT, UPDATE, DELETE ON sesiones_dispositivo, codigos_respaldo TO ed_usuarios;
+GRANT USAGE ON SEQUENCE codigos_respaldo_id_seq TO ed_usuarios;
+
+-- ---------- 5. Catálogo: productos, tamaños, alérgenos, horarios y "Mi tienda" ----------
+GRANT SELECT ON usuarios, categorias, alergenos, resenas, packs_merma, pastelerias, favoritos TO ed_catalogo;
+GRANT SELECT ON v_packs_vigentes TO ed_catalogo;
+GRANT SELECT, INSERT, UPDATE ON productos TO ed_catalogo;
+GRANT SELECT, INSERT, UPDATE, DELETE ON tamanos_producto, producto_alergenos, horarios TO ed_catalogo;
+GRANT UPDATE (historia, tema, radio_despacho_km, costo_despacho, actualizado_en) ON pastelerias TO ed_catalogo;
+GRANT EXECUTE ON FUNCTION packs_cerca(DOUBLE PRECISION, DOUBLE PRECISION, NUMERIC) TO ed_catalogo;
+GRANT USAGE ON SEQUENCE horarios_id_seq TO ed_catalogo;
+
+-- ---------- 6. Pedidos: pedidos, pagos, direcciones ----------
+GRANT SELECT ON usuarios, productos, tamanos_producto, pastelerias, resenas, receta_items, cotizaciones TO ed_pedidos;
+GRANT SELECT, INSERT, UPDATE ON pedidos, pedido_items, pagos TO ed_pedidos;
+GRANT SELECT, INSERT, UPDATE, DELETE ON direcciones TO ed_pedidos;
+GRANT SELECT, INSERT ON pedido_estados TO ed_pedidos;                          -- historial (lo llena un trigger)
+GRANT SELECT, UPDATE ON packs_merma, ingredientes TO ed_pedidos;               -- reservar packs y descontar inventario (triggers)
+GRANT UPDATE (minutos_aceptar, actualizado_en) ON pastelerias TO ed_pedidos;   -- "tiempo para aceptar"
+GRANT USAGE ON SEQUENCE boleta_numero, pedido_numero, pedido_estados_id_seq TO ed_pedidos;   -- boleta, número del pedido e historial
+
+-- ---------- 7. Archivos: fotos de productos y pastelerías ----------
+GRANT SELECT ON usuarios, productos, pastelerias, postulaciones TO ed_archivos;
+GRANT UPDATE (foto, actualizado_en) ON productos TO ed_archivos;
+GRANT UPDATE (foto_chef, foto_local, actualizado_en) ON pastelerias TO ed_archivos;
+
+-- ---------- 8. Postulaciones: postular y aprobar (crea la pastelería y cambia el rol) ----------
+GRANT SELECT ON usuarios TO ed_postulaciones;
+GRANT UPDATE (rol, actualizado_en) ON usuarios TO ed_postulaciones;
+GRANT SELECT, INSERT, UPDATE ON postulaciones TO ed_postulaciones;
+GRANT SELECT, INSERT ON pastelerias TO ed_postulaciones;
+GRANT USAGE ON SEQUENCE postulaciones_numero_seq TO ed_postulaciones;
+
+-- ---------- 9. Reportes: solo lectura, más la moderación del admin ----------
+GRANT SELECT ON pedidos, pedido_items, pedido_estados, pagos, pastelerias, productos, categorias, usuarios,
+                postulaciones, resenas, packs_merma TO ed_reportes;
+GRANT UPDATE (estado, motivo_reporte, reportada_por, reportada_en, revisada_por) ON resenas TO ed_reportes;
+GRANT UPDATE (verificada, estado, actualizado_en) ON pastelerias TO ed_reportes;
+
+-- ---------- 10. Miga: lee el catálogo y maneja sus documentos ----------
+GRANT SELECT ON usuarios, pastelerias, productos, tamanos_producto, categorias, horarios TO ed_miga;
+GRANT SELECT, INSERT, UPDATE, DELETE ON miga_documentos TO ed_miga;
+GRANT UPDATE (embedding) ON productos TO ed_miga;
+GRANT EXECUTE ON FUNCTION miga_buscar(VECTOR, UUID, INT) TO ed_miga;

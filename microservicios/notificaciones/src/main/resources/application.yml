@@ -1,0 +1,33 @@
+# Microservicio de Notificaciones: escucha Kafka y manda correos con Brevo.
+server:
+  port: 8085
+
+spring:
+  application:
+    name: notificaciones
+  mongodb:
+    uri: ${MONGO_URI:mongodb://localhost:27017/emprendulce}
+  kafka:
+    bootstrap-servers: ${KAFKA:localhost:9092}
+    consumer:
+      group-id: notificaciones
+      auto-offset-reset: earliest     # si se cae y vuelve, procesa lo que quedó pendiente
+
+emprendulce:
+  correo:
+    brevo-api-key: ${BREVO_API_KEY:}             # vacía = modo prueba (guarda el HTML en una carpeta)
+    remitente-correo: ${REMITENTE_CORREO:no-responder@emprendulce.cl}
+    remitente-nombre: Emprendulce
+    url-web: ${URL_WEB:http://localhost:5173}
+    url-imagenes: ${URL_IMAGENES:http://localhost:5173/correos/img}
+    carpeta-prueba: ${CARPETA_PRUEBA:correos-de-prueba}
+  kafka:
+    tema-seguridad: seguridad.eventos
+    tema-pedidos: pedidos.eventos
+    tema-postulaciones: postulaciones.eventos
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

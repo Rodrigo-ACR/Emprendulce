@@ -1,0 +1,32 @@
+/* Fuentes guardadas en el proyecto (no se piden a Google en cada visita). */
+@import '@fontsource/adlam-display/400.css';
+@import '@fontsource/fraunces/600.css';
+@import '@fontsource/fraunces/700.css';
+@import '@fontsource/playfair-display/700.css';
+@import '@fontsource/playfair-display/700-italic.css';
+@import '@fontsource/baloo-2/600.css';
+@import '@fontsource/baloo-2/700.css';
+@import '@fontsource/poppins/400.css';
+@import '@fontsource/poppins/600.css';
+@import '@fontsource/quicksand/500.css';
+@import '@fontsource/caveat/700.css';
+
+:root {
+  --fuente-marca: 'ADLaM Display', sans-serif;      /* logo y nombre */
+  --fuente-titulos: 'Fraunces', serif;
+  --fuente-destacado: 'Playfair Display', serif;     /* frases en cursiva */
+  --fuente-botones: 'Baloo 2', sans-serif;
+  --fuente-texto: 'Poppins', sans-serif;
+  --fuente-miga: 'Quicksand', sans-serif;            /* el chat de Miga */
+  --fuente-mano: 'Caveat', cursive;                  /* cartas y firmas */
+
+  --tam-xs: 12px;
+  --tam-s: 14px;
+  --tam-m: 16px;
+  --tam-l: 20px;
+  --tam-xl: 30px;
+  --tam-xxl: 44px;
+}
+
+.texto-cursiva { font-family: var(--fuente-destacado); font-style: italic; }
+.texto-negrita { font-weight: 600; }

@@ -1,0 +1,283 @@
+[
+  {
+    "archivo": "01 Bienvenida clienta.html",
+    "para": "Clienta",
+    "asunto": "¡Bienvenida a Emprendulce, {{nombre}}!",
+    "previa": "Confirma tu correo y descubre las pastelerías de tu barrio.",
+    "variables": [
+      "nombre",
+      "url",
+      "url_confirmar",
+      "url_facebook",
+      "url_instagram",
+      "url_tiktok",
+      "url_whatsapp"
+    ]
+  },
+  {
+    "archivo": "02 Codigo de verificacion.html",
+    "para": "Clienta y pastelería",
+    "asunto": "{{codigo}} es tu código de Emprendulce",
+    "previa": "Úsalo para terminar de ingresar. Vence en 10 minutos.",
+    "variables": [
+      "codigo",
+      "codigo_1",
+      "codigo_2",
+      "codigo_3",
+      "codigo_4",
+      "codigo_5",
+      "codigo_6",
+      "dispositivo",
+      "fecha",
+      "lugar",
+      "nombre",
+      "url",
+      "url_facebook",
+      "url_instagram",
+      "url_proteger",
+      "url_tiktok",
+      "url_whatsapp"
+    ]
+  },
+  {
+    "archivo": "03 Nuevo inicio de sesion.html",
+    "para": "Clienta y pastelería",
+    "asunto": "Nuevo ingreso a tu cuenta de Emprendulce",
+    "previa": "Ingresaron a tu cuenta desde un dispositivo nuevo.",
+    "variables": [
+      "dispositivo",
+      "fecha",
+      "lugar",
+      "nombre",
+      "url",
+      "url_facebook",
+      "url_instagram",
+      "url_proteger",
+      "url_tiktok",
+      "url_whatsapp"
+    ]
+  },
+  {
+    "archivo": "04 Recuperar contrasena.html",
+    "para": "Clienta y pastelería",
+    "asunto": "Cambia tu contraseña de Emprendulce",
+    "previa": "Pediste una contraseña nueva. El botón vence en 30 minutos.",
+    "variables": [
+      "nombre",
+      "url",
+      "url_cambiar",
+      "url_facebook",
+      "url_instagram",
+      "url_tiktok",
+      "url_whatsapp"
+    ]
+  },
+  {
+    "archivo": "05 Pedido confirmado y boleta.html",
+    "para": "Clienta",
+    "asunto": "Pedido #{{pedido}} confirmado",
+    "previa": "Doña Rosa ya recibió tu pedido. Aquí va tu boleta.",
+    "variables": [
+      "boleta",
+      "despacho",
+      "direccion",
+      "fecha",
+      "hora",
+      "items_html",
+      "medio_pago",
+      "nombre",
+      "pasteleria",
+      "pedido",
+      "tipo_entrega",
+      "total",
+      "url",
+      "url_facebook",
+      "url_instagram",
+      "url_seguimiento",
+      "url_tiktok",
+      "url_whatsapp"
+    ]
+  },
+  {
+    "archivo": "06 Pedido listo.html",
+    "para": "Clienta",
+    "asunto": "Tu pedido #{{pedido}} está listo",
+    "previa": "Ya puedes ir a buscarlo.",
+    "variables": [
+      "direccion",
+      "horario",
+      "nombre",
+      "pasteleria",
+      "pedido",
+      "url",
+      "url_facebook",
+      "url_instagram",
+      "url_mapa",
+      "url_tiktok",
+      "url_whatsapp"
+    ]
+  },
+  {
+    "archivo": "07 Cotizacion respondida.html",
+    "para": "Clienta",
+    "asunto": "Doña Rosa te mandó el precio de tu torta",
+    "previa": "Revisa la cotización y acéptala si te gusta.",
+    "variables": [
+      "cambios",
+      "detalle",
+      "mensaje",
+      "nombre",
+      "pasteleria",
+      "precio",
+      "url",
+      "url_aceptar",
+      "url_facebook",
+      "url_instagram",
+      "url_tiktok",
+      "url_whatsapp"
+    ]
+  },
+  {
+    "archivo": "08 Que tal estuvo.html",
+    "para": "Clienta",
+    "asunto": "¿Qué tal estuvo tu torta tres leches?",
+    "previa": "Cuéntanos en un toque y ayuda a otras clientas.",
+    "variables": [
+      "nombre",
+      "pasteleria",
+      "url",
+      "url_facebook",
+      "url_instagram",
+      "url_resena",
+      "url_tiktok",
+      "url_whatsapp"
+    ]
+  },
+  {
+    "archivo": "09 Packs sorpresa cerca.html",
+    "para": "Clienta (solo con ofertas activadas)",
+    "asunto": "Hay 3 packs sorpresa cerca de ti, a mitad de precio",
+    "previa": "Se van rápido: retiro hoy hasta las 20:30.",
+    "variables": [
+      "nombre",
+      "url",
+      "url_baja",
+      "url_facebook",
+      "url_instagram",
+      "url_packs",
+      "url_preferencias",
+      "url_tiktok",
+      "url_whatsapp"
+    ]
+  },
+  {
+    "archivo": "10 Postulacion recibida.html",
+    "para": "Pastelería",
+    "asunto": "Recibimos la postulación de {{pasteleria}}",
+    "previa": "Te respondemos en menos de 48 horas.",
+    "variables": [
+      "comuna",
+      "nombre",
+      "numero",
+      "pasteleria",
+      "url",
+      "url_facebook",
+      "url_instagram",
+      "url_tiktok",
+      "url_whatsapp"
+    ]
+  },
+  {
+    "archivo": "11 Postulacion aprobada.html",
+    "para": "Pastelería",
+    "asunto": "¡{{pasteleria}} ya es parte de Emprendulce!",
+    "previa": "Fuiste aprobada. Descarga la app y empieza a vender.",
+    "variables": [
+      "nombre",
+      "pasteleria",
+      "producto",
+      "url",
+      "url_app",
+      "url_facebook",
+      "url_instagram",
+      "url_tiktok",
+      "url_whatsapp"
+    ]
+  },
+  {
+    "archivo": "12 Postulacion rechazada.html",
+    "para": "Pastelería",
+    "asunto": "Sobre la postulación de {{pasteleria}}",
+    "previa": "Te contamos qué faltó y cómo volver a postular.",
+    "variables": [
+      "motivo",
+      "nombre",
+      "pasteleria",
+      "url",
+      "url_facebook",
+      "url_instagram",
+      "url_postular",
+      "url_tiktok",
+      "url_whatsapp"
+    ]
+  },
+  {
+    "archivo": "13 Pedido nuevo.html",
+    "para": "Pastelería",
+    "asunto": "Pedido nuevo #{{pedido}}: tienes 15 minutos para aceptarlo",
+    "previa": "Camila pidió una torta tres leches para el sábado.",
+    "variables": [
+      "alergia",
+      "clienta",
+      "comision",
+      "entrega",
+      "ganancia",
+      "items_html",
+      "pedido",
+      "url",
+      "url_facebook",
+      "url_instagram",
+      "url_pedido",
+      "url_tiktok",
+      "url_whatsapp"
+    ]
+  },
+  {
+    "archivo": "14 Resumen semanal.html",
+    "para": "Pastelería",
+    "asunto": "Tu semana en Emprendulce: $827.000 en ventas",
+    "previa": "Subiste 18 % y salvaste 9 kg de comida.",
+    "variables": [
+      "desde",
+      "ganancia",
+      "hasta",
+      "nombre",
+      "pasteleria",
+      "pedidos",
+      "url",
+      "url_app",
+      "url_facebook",
+      "url_instagram",
+      "url_tiktok",
+      "url_whatsapp",
+      "ventas"
+    ]
+  },
+  {
+    "archivo": "15 Verificacion en dos pasos activada.html",
+    "para": "Clienta y pastelería",
+    "asunto": "Activaste la verificación en dos pasos",
+    "previa": "Tu cuenta ahora pide un código al ingresar.",
+    "variables": [
+      "fecha",
+      "metodo",
+      "nombre",
+      "url",
+      "url_facebook",
+      "url_instagram",
+      "url_proteger",
+      "url_tiktok",
+      "url_whatsapp"
+    ]
+  }
+]

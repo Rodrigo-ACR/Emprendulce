@@ -1,0 +1,100 @@
+# BFF (backend para el frontend): la única puerta de entrada. La web y la app solo hablan con él.
+server:
+  port: 8080
+  # Detrás de Caddy, la IP real de la persona llega en X-Forwarded-For (para el límite de peticiones por IP)
+  forward-headers-strategy: framework
+
+spring:
+  application:
+    name: bff
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PUERTO:6379}
+      password: ${REDIS_CLAVE}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: https://securetoken.google.com/${FIREBASE_PROJECT_ID}
+          jwk-set-uri: ${JWK_URI:https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com}
+          audiences: ${FIREBASE_PROJECT_ID}
+  cloud:
+    gateway:
+      server:
+        webflux:
+          # Para todas las rutas: límite de peticiones por IP (Redis) y sin cabeceras internas
+          default-filters:
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@porIp}"
+                redis-rate-limiter.replenishRate: 10     # 10 peticiones por segundo...
+                redis-rate-limiter.burstCapacity: 40     # ...con ráfagas de hasta 40
+            - RemoveResponseHeader=X-Powered-By
+          routes:
+            # /api/usuarios/yo  ->  http://usuarios:8081/usuarios/yo
+            - id: usuarios
+              uri: ${USUARIOS_URI:http://localhost:8081}
+              predicates:
+                - Path=/api/usuarios/**
+              filters:
+                - StripPrefix=1
+
+            # /api/catalogo/productos  ->  http://catalogo:8082/catalogo/productos
+            # /api/pastelerias/dona-rosa  ->  http://catalogo:8082/pastelerias/dona-rosa
+            - id: catalogo
+              uri: ${CATALOGO_URI:http://localhost:8082}
+              predicates:
+                - Path=/api/catalogo/**,/api/pastelerias/**
+              filters:
+                - StripPrefix=1
+
+            # /api/pedidos/...  y  /api/pagos/...  ->  http://pedidos:8083/...
+            - id: pedidos
+              uri: ${PEDIDOS_URI:http://localhost:8083}
+              predicates:
+                - Path=/api/pedidos/**,/api/pagos/**
+              filters:
+                - StripPrefix=1
+
+            # Fotos de productos y pastelerías (ver es público, subir pide sesión)
+            - id: archivos
+              uri: ${ARCHIVOS_URI:http://localhost:8084}
+              predicates:
+                - Path=/api/archivos/**
+              filters:
+                - StripPrefix=1
+
+            # Postulaciones de pastelerías y su revisión (todo pide sesión; el admin lo revisa el servicio)
+            - id: postulaciones
+              uri: ${POSTULACIONES_URI:http://localhost:8086}
+              predicates:
+                - Path=/api/postulaciones,/api/postulaciones/**
+              filters:
+                - StripPrefix=1
+
+            # Panel del súper admin y reportar reseñas (todo pide sesión; el servicio revisa el rol)
+            - id: reportes
+              uri: ${REPORTES_URI:http://localhost:8087}
+              predicates:
+                - Path=/api/reportes/**
+              filters:
+                - StripPrefix=1
+
+            # Miga, la asistente (Python FastAPI). Todo pide sesión.
+            - id: miga
+              uri: ${MIGA_URI:http://localhost:8090}
+              predicates:
+                - Path=/api/miga/**
+              filters:
+                - StripPrefix=1
+
+emprendulce:
+  # Orígenes que pueden llamar a la API desde el navegador (la web en desarrollo)
+  origenes: ${ORIGENES:http://localhost:5173}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

@@ -1,0 +1,330 @@
+erDiagram
+  alergenos {
+    smallint id PK
+    varchar nombre UK
+  }
+  auditoria {
+    bigint id PK
+    varchar tabla
+    text registro_id
+    varchar accion
+    jsonb antes
+    jsonb despues
+    text usuario_app
+    timestamptz creado_en
+  }
+  categorias {
+    smallint id PK
+    varchar nombre UK
+    varchar slug UK
+    varchar icono
+  }
+  codigos_respaldo {
+    bigint id PK
+    uuid usuario_id FK
+    text codigo_hash
+    timestamptz usado_en
+    timestamptz creado_en
+  }
+  cotizaciones {
+    uuid id PK
+    uuid clienta_id FK
+    uuid pasteleria_id FK
+    jsonb torta
+    varchar cambios
+    boolean es_grande
+    estado_cotizacion estado
+    integer precio
+    varchar mensaje_pasteleria
+    timestamptz respondida_en
+    timestamptz vence_en
+    uuid pedido_id FK
+    timestamptz creado_en
+  }
+  direcciones {
+    uuid id PK
+    uuid usuario_id FK
+    varchar alias
+    varchar calle
+    varchar numero
+    varchar depto
+    varchar comuna
+    varchar region
+    varchar referencia
+    geography ubicacion
+    boolean principal
+    timestamptz creado_en
+  }
+  favoritos {
+    uuid usuario_id PK,FK
+    uuid producto_id PK,FK
+    timestamptz creado_en
+  }
+  horarios {
+    bigint id PK
+    uuid pasteleria_id FK,UK
+    smallint dia UK
+    time abre
+    time cierra
+  }
+  ingredientes {
+    uuid id PK
+    uuid pasteleria_id FK,UK
+    varchar nombre UK
+    unidad_medida unidad
+    numeric stock
+    numeric stock_minimo
+    numeric costo_unidad
+    date vence_en
+  }
+  miga_documentos {
+    uuid id PK
+    varchar fuente
+    uuid pasteleria_id FK
+    varchar titulo
+    text contenido
+    vector embedding
+    jsonb metadata
+    timestamptz creado_en
+  }
+  packs_merma {
+    uuid id PK
+    uuid pasteleria_id FK
+    varchar titulo
+    text descripcion
+    integer precio_original
+    integer precio
+    numeric kg_estimados
+    smallint cantidad
+    smallint disponibles
+    timestamptz retiro_desde
+    timestamptz retiro_hasta
+    timestamptz creado_en
+  }
+  pagos {
+    uuid id PK
+    uuid pedido_id FK
+    varchar proveedor
+    varchar token_proveedor UK
+    estado_pago estado
+    integer monto
+    integer boleta UK
+    timestamptz pagado_en
+    timestamptz creado_en
+  }
+  pastelerias {
+    uuid id PK
+    uuid usuario_id FK,UK
+    uuid postulacion_id FK
+    varchar nombre
+    varchar slug UK
+    varchar rut UK
+    text historia
+    varchar foto_chef
+    varchar foto_local
+    varchar tema
+    varchar direccion
+    varchar comuna
+    geography ubicacion
+    numeric radio_despacho_km
+    integer costo_despacho
+    boolean verificada
+    estado_pasteleria estado
+    numeric promedio_estrellas
+    integer total_resenas
+    nivel_merma nivel
+    numeric comision
+    timestamptz creado_en
+    timestamptz actualizado_en
+  }
+  pedido_estados {
+    bigint id PK
+    uuid pedido_id FK
+    estado_pedido estado
+    uuid cambiado_por FK
+    timestamptz creado_en
+  }
+  pedido_items {
+    uuid id PK
+    uuid pedido_id FK
+    uuid producto_id FK
+    uuid tamano_id FK
+    uuid pack_id FK
+    varchar nombre
+    smallint cantidad
+    integer precio_unitario
+    jsonb personalizacion
+  }
+  pedidos {
+    uuid id PK
+    varchar codigo UK
+    uuid clienta_id FK
+    uuid pasteleria_id FK
+    estado_pedido estado
+    tipo_entrega tipo_entrega
+    uuid direccion_id FK
+    timestamptz entrega_programada
+    integer subtotal
+    integer despacho
+    integer comision
+    integer total
+    varchar nota
+    varchar alergia_avisada
+    timestamptz aceptar_antes
+    timestamptz creado_en
+    timestamptz actualizado_en
+  }
+  postulaciones {
+    uuid id PK
+    integer numero UK
+    uuid usuario_id FK
+    varchar nombre_pasteleria
+    varchar rut
+    varchar comuna
+    text descripcion
+    varchar resolucion_sanitaria
+    estado_postulacion estado
+    text motivo_rechazo
+    uuid revisada_por FK
+    timestamptz revisada_en
+    timestamptz creado_en
+  }
+  producto_alergenos {
+    uuid producto_id PK,FK
+    smallint alergeno_id PK,FK
+  }
+  productos {
+    uuid id PK
+    uuid pasteleria_id FK
+    smallint categoria_id FK
+    varchar nombre
+    text descripcion
+    varchar foto
+    boolean es_vegano
+    boolean sin_gluten
+    boolean personalizable
+    boolean visible
+    smallint dias_anticipo
+    vector embedding
+    timestamptz creado_en
+    timestamptz actualizado_en
+    timestamptz eliminado_en
+  }
+  receta_items {
+    uuid producto_id PK,FK
+    uuid ingrediente_id PK,FK
+    numeric cantidad
+  }
+  resenas {
+    uuid id PK
+    uuid pedido_id FK,UK
+    uuid clienta_id FK
+    uuid pasteleria_id FK
+    uuid producto_id FK
+    smallint estrellas
+    varchar texto
+    varchar respuesta
+    estado_resena estado
+    timestamptz creado_en
+  }
+  sesiones_dispositivo {
+    uuid id PK
+    uuid usuario_id FK
+    varchar dispositivo
+    text huella_hash
+    inet ip
+    varchar lugar_aprox
+    timestamptz confiable_hasta
+    timestamptz ultimo_uso
+    timestamptz cerrada_en
+    timestamptz creado_en
+  }
+  tamanos_producto {
+    uuid id PK
+    uuid producto_id FK,UK
+    varchar nombre UK
+    smallint porciones
+    integer precio
+  }
+  usuarios {
+    uuid id PK
+    varchar firebase_uid UK
+    rol_usuario rol
+    varchar nombre
+    citext correo UK
+    varchar telefono
+    jsonb avatar
+    boolean dos_pasos_activa
+    metodo_dos_pasos dos_pasos_metodo
+    bytea totp_secreto
+    boolean acepta_ofertas
+    timestamptz creado_en
+    timestamptz actualizado_en
+    timestamptz eliminado_en
+  }
+  usuarios ||--o{ codigos_respaldo : "usuario_id"
+  usuarios ||--o{ sesiones_dispositivo : "usuario_id"
+  usuarios ||--o{ direcciones : "usuario_id"
+  usuarios ||--o{ postulaciones : "usuario_id"
+  usuarios |o--o{ postulaciones : "revisada_por"
+  usuarios ||--o| pastelerias : "usuario_id"
+  postulaciones |o--o{ pastelerias : "postulacion_id"
+  pastelerias ||--o{ horarios : "pasteleria_id"
+  pastelerias ||--o{ productos : "pasteleria_id"
+  categorias ||--o{ productos : "categoria_id"
+  productos ||--o{ tamanos_producto : "producto_id"
+  productos ||--o{ producto_alergenos : "producto_id"
+  alergenos ||--o{ producto_alergenos : "alergeno_id"
+  usuarios ||--o{ favoritos : "usuario_id"
+  productos ||--o{ favoritos : "producto_id"
+  pastelerias ||--o{ ingredientes : "pasteleria_id"
+  productos ||--o{ receta_items : "producto_id"
+  ingredientes ||--o{ receta_items : "ingrediente_id"
+  pastelerias ||--o{ packs_merma : "pasteleria_id"
+  usuarios ||--o{ pedidos : "clienta_id"
+  pastelerias ||--o{ pedidos : "pasteleria_id"
+  direcciones |o--o{ pedidos : "direccion_id"
+  pedidos ||--o{ pedido_items : "pedido_id"
+  productos |o--o{ pedido_items : "producto_id"
+  tamanos_producto |o--o{ pedido_items : "tamano_id"
+  packs_merma |o--o{ pedido_items : "pack_id"
+  pedidos ||--o{ pedido_estados : "pedido_id"
+  usuarios |o--o{ pedido_estados : "cambiado_por"
+  usuarios ||--o{ cotizaciones : "clienta_id"
+  pastelerias ||--o{ cotizaciones : "pasteleria_id"
+  pedidos |o--o{ cotizaciones : "pedido_id"
+  pedidos ||--o{ pagos : "pedido_id"
+  pedidos ||--o| resenas : "pedido_id"
+  usuarios ||--o{ resenas : "clienta_id"
+  pastelerias ||--o{ resenas : "pasteleria_id"
+  productos |o--o{ resenas : "producto_id"
+  pastelerias |o--o{ miga_documentos : "pasteleria_id"
+  classDef g0 fill:#FBE3E9,stroke:#E8708A,stroke-width:2px
+  class usuarios g0
+  class codigos_respaldo g0
+  class sesiones_dispositivo g0
+  class direcciones g0
+  classDef g1 fill:#FFF4D6,stroke:#E6B53D,stroke-width:2px
+  class postulaciones g1
+  class pastelerias g1
+  class horarios g1
+  classDef g2 fill:#E1F5EE,stroke:#5BA59A,stroke-width:2px
+  class categorias g2
+  class alergenos g2
+  class productos g2
+  class tamanos_producto g2
+  class producto_alergenos g2
+  class favoritos g2
+  class ingredientes g2
+  class receta_items g2
+  class packs_merma g2
+  classDef g3 fill:#EDE4FF,stroke:#9B5DE5,stroke-width:2px
+  class pedidos g3
+  class pedido_items g3
+  class pedido_estados g3
+  class cotizaciones g3
+  class pagos g3
+  classDef g4 fill:#F3E9DF,stroke:#8A6A5C,stroke-width:2px
+  class resenas g4
+  class miga_documentos g4
+  class auditoria g4

@@ -1,0 +1,25 @@
+# Claves: nunca a GitHub
+.env
+.env.local
+**/.env
+
+# Lo que se arma solo
+**/node_modules/
+**/dist/
+**/target/
+**/__pycache__/
+**/.pytest_cache/
+**/dump.rdb
+
+# Datos de las personas: fotos, documentos de postulaciones y correos de prueba
+archivos/productos/
+archivos/pastelerias/
+archivos/postulaciones/
+microservicios/notificaciones/correos-de-prueba/
+
+# Copias temporales y cosas del editor
+infraestructura/imagenes-correo/publico/
+**/.firebase/
+*.log
+.vscode/
+.idea/

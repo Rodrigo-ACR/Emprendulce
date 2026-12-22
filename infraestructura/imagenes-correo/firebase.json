@@ -1,0 +1,17 @@
+{
+  "hosting": {
+    "public": "publico",
+    "ignore": ["**/.*"],
+    "cleanUrls": false,
+    "headers": [
+      {
+        "source": "**",
+        "headers": [
+          { "key": "Cache-Control", "value": "public, max-age=604800" },
+          { "key": "X-Content-Type-Options", "value": "nosniff" },
+          { "key": "Content-Security-Policy", "value": "default-src 'none'; img-src 'self'; sandbox" }
+        ]
+      }
+    ]
+  }
+}

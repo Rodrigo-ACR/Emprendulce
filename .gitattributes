@@ -1,0 +1,18 @@
+# Finales de línea fijos, para que Git en Windows no los cambie.
+# Los scripts que corren dentro de Linux (Docker) tienen que quedar con LF:
+# con CRLF, PostgreSQL no puede correr "12 usuarios por servicio.sh" al crear la base.
+* text=auto
+*.sh   text eol=lf
+*.sql  text eol=lf
+*.js   text eol=lf
+*.yml  text eol=lf
+Dockerfile text eol=lf
+Caddyfile  text eol=lf
+# Los scripts de PowerShell, con CRLF (como los espera Windows)
+*.ps1  text eol=crlf
+# Archivos binarios: Git no los toca
+*.png  binary
+*.jpg  binary
+*.webp binary
+*.pdf  binary
+*.jar  binary

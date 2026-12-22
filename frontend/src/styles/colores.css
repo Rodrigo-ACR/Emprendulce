@@ -1,0 +1,35 @@
+/* Paleta Frutilla con crema. Ningún componente escribe un color a mano: usa estas variables. */
+:root {
+  --color-primario: #E8708A;        /* frutilla */
+  --color-primario-hover: #D85A76;
+  --color-fondo: #FFF6EC;           /* crema */
+  --color-texto: #5A3A2E;           /* chocolate */
+  --color-texto-suave: #8A6A5E;
+  --color-secundario: #7CC6B0;      /* menta */
+  --color-acento: #F4C95D;          /* vainilla */
+  --color-blanco: #FFFFFF;
+  --color-borde: #EAD9C8;
+  --color-cafe-claro: #9C6750;
+
+  --color-exito: #5BA55B;
+  --color-exito-fondo: #E9F5E4;
+  --color-error: #E5484D;
+  --color-error-fondo: #FFF1F2;
+  --color-aviso-fondo: #FFF4D6;
+
+  /* Vegano */
+  --color-vegano: #5BA55B;
+  --color-vegano-fondo: #E9F5E4;
+
+  /* Niveles Merma Cero */
+  --color-oro: #D4AF37;
+  --color-plata: #C0C0C0;
+  --color-bronce: #CD7F32;
+
+  /* Estrellas por promedio */
+  --estrella-roja: #E5484D;         /* bajo 3 */
+  --estrella-amarilla: #F4C95D;     /* 3 a 3,9 */
+  --estrella-verde: #5BA55B;        /* 4 a 4,7 */
+  --estrella-ultra-1: #9B5DE5;      /* 4,8 o más: degradado */
+  --estrella-ultra-2: #E8708A;
+}

@@ -1,0 +1,31 @@
+# Microservicio de Reportes (panel del súper admin).
+server:
+  port: 8087
+  error:
+    include-message: never
+
+spring:
+  application:
+    name: reportes
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:15432/emprendulce}
+    username: ${DB_USUARIO:emprendulce}
+    password: ${DB_CLAVE}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PUERTO:6379}
+      password: ${REDIS_CLAVE}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: https://securetoken.google.com/${FIREBASE_PROJECT_ID}
+          jwk-set-uri: ${JWK_URI:https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com}
+          audiences: ${FIREBASE_PROJECT_ID}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

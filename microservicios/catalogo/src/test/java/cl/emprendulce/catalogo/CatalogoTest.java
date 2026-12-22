@@ -1,0 +1,268 @@
+package cl.emprendulce.catalogo;
+
+import static org.hamcrest.Matchers.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+
+/** Prueba el catálogo público y el panel contra PostgreSQL (con los datos 05 y 07) y Redis de verdad. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("prueba")
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+class CatalogoTest {
+
+    @Autowired MockMvc mvc;
+    @Autowired StringRedisTemplate redis;
+    @Autowired JdbcTemplate db;
+
+    static String nuevoId;
+
+    // Token como los de Firebase y marca de "pasó los dos pasos" en Redis
+    RequestPostProcessor token(String uid, boolean verificado) {
+        if (verificado) redis.opsForValue().set("ed:2fa:ok:" + uid + ":100", "codigo");
+        else redis.delete("ed:2fa:ok:" + uid + ":100");
+        return jwt().jwt(j -> j.subject(uid).claim("auth_time", 100));
+    }
+
+    static final String FORM = """
+        {"nombre":"Torta de prueba","descripcion":"Rica <b>y</b> húmeda","categoriaId":1,"esVegano":false,
+         "tamanos":[{"nombre":"10 personas","porciones":10,"precio":15990},{"nombre":"20 personas","porciones":20,"precio":25990}],
+         "alergenos":[1,3]}""";
+
+    @AfterAll
+    static void limpiar(@Autowired JdbcTemplate d) {
+        d.update("delete from emprendulce.producto_alergenos where producto_id in (select id from emprendulce.productos where nombre like 'Torta de prueba%')");
+        d.update("delete from emprendulce.tamanos_producto where producto_id in (select id from emprendulce.productos where nombre like 'Torta de prueba%')");
+        d.update("delete from emprendulce.productos where nombre like 'Torta de prueba%'");
+    }
+
+    // ---------- Público ----------
+
+    @Test @Order(1)
+    void categoriasYAlergenosSinCuenta() throws Exception {
+        mvc.perform(get("/catalogo/categorias")).andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(7)))
+           .andExpect(header().string("Cache-Control", containsString("max-age=3600")));
+        mvc.perform(get("/catalogo/alergenos")).andExpect(jsonPath("$[0].nombre").value("Gluten"));
+    }
+
+    @Test @Order(2)
+    void buscadorConFiltros() throws Exception {
+        mvc.perform(get("/catalogo/productos")).andExpect(status().isOk()).andExpect(jsonPath("$.productos", hasSize(12))).andExpect(jsonPath("$.hayMas").value(true));
+        mvc.perform(get("/catalogo/productos?vegano=true")).andExpect(jsonPath("$.productos[*].pasteleria.slug", everyItem(is("lila-vegana")))).andExpect(jsonPath("$.productos", hasSize(3)));
+        mvc.perform(get("/catalogo/productos?q=avena")).andExpect(jsonPath("$.productos", hasSize(3)));
+        mvc.perform(get("/catalogo/productos?categoria=kuchen&orden=precio_asc"))
+           .andExpect(jsonPath("$.productos[0].precioDesde").value(12990)).andExpect(jsonPath("$.productos", hasSize(2)));
+        mvc.perform(get("/catalogo/productos?precioMax=5000&orden=precio_asc")).andExpect(jsonPath("$.productos[*].precioDesde", everyItem(lessThanOrEqualTo(5000))));
+        // Cercanía: con un punto en Puente Alto, Dulce Nube (La Florida) queda fuera a 3 km
+        mvc.perform(get("/catalogo/productos?lat=-33.611&lng=-70.5752&km=3&orden=cercania&tamano=24"))
+           .andExpect(jsonPath("$.productos[*].pasteleria.slug", not(hasItem("dulce-nube"))))
+           .andExpect(jsonPath("$.productos[0].distanciaKm", lessThan(1.5)));
+        // Texto raro o malicioso: no rompe nada y no encuentra nada
+        mvc.perform(get("/catalogo/productos").param("q", "'; drop table productos; --")).andExpect(status().isOk()).andExpect(jsonPath("$.productos", hasSize(0)));
+        mvc.perform(get("/catalogo/productos").param("q", "%")).andExpect(jsonPath("$.productos", hasSize(0)));
+    }
+
+    @Test @Order(3)
+    void detalleYPerfil() throws Exception {
+        mvc.perform(get("/catalogo/productos/00000000-0000-0000-0000-0000000000c1"))
+           .andExpect(jsonPath("$.nombre").value("Torta tres leches"))
+           .andExpect(jsonPath("$.tamanos", hasSize(2))).andExpect(jsonPath("$.tamanos[0].precio").value(19990))
+           .andExpect(jsonPath("$.alergenos[*].nombre", hasItems("Gluten", "Lactosa", "Huevo")))
+           .andExpect(jsonPath("$.pasteleria.colorEstrellas").value("ultra"));
+        mvc.perform(get("/catalogo/productos/00000000-0000-0000-0000-000000000999")).andExpect(status().isNotFound());
+        mvc.perform(get("/catalogo/productos/no-es-uuid")).andExpect(status().isBadRequest());
+        mvc.perform(get("/pastelerias/dona-rosa"))
+           .andExpect(jsonPath("$.promedio").value(4.9)).andExpect(jsonPath("$.horarios", hasSize(6)))
+           .andExpect(jsonPath("$.resenas", hasSize(5))).andExpect(jsonPath("$.productos", hasSize(6)))
+           .andExpect(jsonPath("$.rut").doesNotExist());     // nunca datos privados
+        mvc.perform(get("/pastelerias/no-existe")).andExpect(status().isNotFound());
+        mvc.perform(get("/pastelerias?lat=-33.611&lng=-70.5752")).andExpect(jsonPath("$[0].slug").value("dona-rosa"));
+        // Los packs de prueba se renuevan para que estén vigentes (si no, la prueba depende de la hora)
+        db.update("update emprendulce.packs_merma set retiro_hasta = now() + interval '3 hours' where retiro_hasta < now() + interval '1 hour'");
+        mvc.perform(get("/catalogo/packs")).andExpect(jsonPath("$.length()", greaterThanOrEqualTo(2)));
+    }
+
+    // ---------- Panel ----------
+
+    @Test @Order(10)
+    void panelPideCuentaDosPasosYSerPasteleria() throws Exception {
+        mvc.perform(get("/catalogo/panel/productos")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/catalogo/panel/productos").with(token("fb-rosa-002", false)))
+           .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.mensaje").value("Falta la verificación en dos pasos."));
+        mvc.perform(get("/catalogo/panel/productos").with(token("fb-camila-003", true)))
+           .andExpect(status().isForbidden()).andExpect(jsonPath("$.mensaje").value("Esta parte es solo para pastelerías."));
+        mvc.perform(get("/catalogo/panel/productos").with(token("fb-rosa-002", true)))
+           .andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(6)));
+    }
+
+    @Test @Order(11)
+    void crearProducto() throws Exception {
+        var r = mvc.perform(post("/catalogo/panel/productos").with(token("fb-rosa-002", true))
+                .contentType(MediaType.APPLICATION_JSON).content(FORM))
+           .andExpect(status().isCreated()).andReturn();
+        nuevoId = JsonPath.read(r.getResponse().getContentAsString(), "$.id");
+        // Sale en el catálogo público, sin la etiqueta <b> y con el precio más bajo
+        mvc.perform(get("/catalogo/productos/" + nuevoId))
+           .andExpect(jsonPath("$.descripcion").value("Rica y húmeda"))
+           .andExpect(jsonPath("$.alergenos", hasSize(2)));
+        mvc.perform(get("/catalogo/productos?q=Torta de prueba")).andExpect(jsonPath("$.productos[0].precioDesde").value(15990));
+        // Quedó anotado en la auditoría con quién lo hizo
+        Assertions.assertEquals("fb-rosa-002", db.queryForObject(
+            "select usuario_app from emprendulce.auditoria where tabla = 'productos' and registro_id = ? and accion = 'INSERT'", String.class, nuevoId));
+    }
+
+    @Test @Order(12)
+    void validaciones() throws Exception {
+        var rosa = token("fb-rosa-002", true);
+        mvc.perform(post("/catalogo/panel/productos").with(rosa).contentType(MediaType.APPLICATION_JSON)
+                .content(FORM.replace("Torta de prueba", "<script>x</script>"))).andExpect(status().isBadRequest())
+           .andExpect(jsonPath("$.mensaje").value("El nombre no puede tener < ni >"));
+        mvc.perform(post("/catalogo/panel/productos").with(rosa).contentType(MediaType.APPLICATION_JSON)
+                .content(FORM.replace("15990", "100"))).andExpect(jsonPath("$.mensaje").value("El precio mínimo es $500"));
+        mvc.perform(post("/catalogo/panel/productos").with(rosa).contentType(MediaType.APPLICATION_JSON)
+                .content(FORM.replace("\"categoriaId\":1", "\"categoriaId\":99"))).andExpect(jsonPath("$.mensaje").value("Esa categoría no existe."));
+        mvc.perform(post("/catalogo/panel/productos").with(rosa).contentType(MediaType.APPLICATION_JSON)
+                .content(FORM.replace("20 personas", "10 personas"))).andExpect(jsonPath("$.mensaje").value("Hay dos tamaños con el mismo nombre."));
+        mvc.perform(post("/catalogo/panel/productos").with(rosa).contentType(MediaType.APPLICATION_JSON)
+                .content(FORM.replaceAll("\"tamanos\":\\[.*?\\]\\s*,", "\"tamanos\":[],"))).andExpect(jsonPath("$.mensaje").value("Agrega al menos un tamaño con su precio"));
+    }
+
+    @Test @Order(13)
+    void editarYOtraPasteleriaNoPuede() throws Exception {
+        var leido = mvc.perform(get("/catalogo/panel/productos/" + nuevoId).with(token("fb-rosa-002", true)))
+                .andExpect(jsonPath("$.tamanos", hasSize(2))).andReturn().getResponse().getContentAsString();
+        String idChico = JsonPath.read(leido, "$.tamanos[0].id");
+        // Cambia el precio del tamaño chico, quita el grande y agrega uno nuevo
+        String edicion = """
+            {"nombre":"Torta de prueba editada","categoriaId":1,"tamanos":[{"id":"%s","nombre":"10 personas","porciones":10,"precio":16990},
+             {"nombre":"30 personas","porciones":30,"precio":35990}],"alergenos":[1]}""".formatted(idChico);
+        mvc.perform(put("/catalogo/panel/productos/" + nuevoId).with(token("fb-rosa-002", true)).contentType(MediaType.APPLICATION_JSON).content(edicion))
+           .andExpect(status().isNoContent());
+        mvc.perform(get("/catalogo/productos/" + nuevoId))
+           .andExpect(jsonPath("$.nombre").value("Torta de prueba editada"))
+           .andExpect(jsonPath("$.tamanos[*].precio", contains(16990, 35990)))
+           .andExpect(jsonPath("$.tamanos[0].id").value(idChico))
+           .andExpect(jsonPath("$.alergenos", hasSize(1)));
+        // Lila (otra pastelería) no puede leer, editar, pausar ni eliminar el producto de Rosa
+        var lila = token("fb-lila-005", true);
+        mvc.perform(get("/catalogo/panel/productos/" + nuevoId).with(lila)).andExpect(status().isNotFound());
+        mvc.perform(put("/catalogo/panel/productos/" + nuevoId).with(lila).contentType(MediaType.APPLICATION_JSON).content(edicion)).andExpect(status().isNotFound());
+        mvc.perform(patch("/catalogo/panel/productos/" + nuevoId + "/visible").with(lila).contentType(MediaType.APPLICATION_JSON).content("{\"visible\":false}")).andExpect(status().isNotFound());
+        mvc.perform(delete("/catalogo/panel/productos/" + nuevoId).with(lila)).andExpect(status().isNotFound());
+    }
+
+    @Test @Order(14)
+    void pausarYEliminar() throws Exception {
+        var rosa = token("fb-rosa-002", true);
+        mvc.perform(patch("/catalogo/panel/productos/" + nuevoId + "/visible").with(rosa).contentType(MediaType.APPLICATION_JSON).content("{\"visible\":false}"))
+           .andExpect(status().isNoContent());
+        mvc.perform(get("/catalogo/productos/" + nuevoId)).andExpect(status().isNotFound());                 // pausado: no sale en la tienda
+        mvc.perform(get("/catalogo/panel/productos").with(rosa)).andExpect(jsonPath("$[?(@.id=='" + nuevoId + "')].visible", contains(false)));  // pero sí en el panel
+        mvc.perform(delete("/catalogo/panel/productos/" + nuevoId).with(rosa)).andExpect(status().isNoContent());
+        mvc.perform(get("/catalogo/panel/productos").with(rosa)).andExpect(jsonPath("$", hasSize(6)));     // ya no está
+        mvc.perform(delete("/catalogo/panel/productos/" + nuevoId).with(rosa)).andExpect(status().isNotFound());
+    }
+
+    // ---------- Mi tienda ----------
+
+    @Test @Order(20)
+    void miTienda() throws Exception {
+        var rosa = token("fb-rosa-002", true);
+        // Guarda lo que había para dejarlo igual al terminar
+        var antes = db.queryForMap("select historia, tema, radio_despacho_km, costo_despacho from emprendulce.pastelerias where slug = 'dona-rosa'");
+        var horariosAntes = db.queryForList("select dia, abre, cierra from emprendulce.horarios where pasteleria_id = '00000000-0000-0000-0000-0000000000b1'");
+        try {
+            mvc.perform(get("/catalogo/panel/tienda").with(token("fb-camila-003", true))).andExpect(status().isForbidden());
+            mvc.perform(get("/catalogo/panel/tienda").with(rosa))
+               .andExpect(jsonPath("$.slug").value("dona-rosa")).andExpect(jsonPath("$.tema").value("frutilla-crema"))
+               .andExpect(jsonPath("$.horarios", hasSize(6)));
+
+            String ok = """
+                {"historia":"Nueva <script>alert(1)</script>historia","tema":"macaron","radioDespachoKm":8,"costoDespacho":3500,
+                 "horarios":[{"dia":1,"abre":"08:30","cierra":"19:00"},{"dia":6,"abre":"10:00","cierra":"14:00"}]}""";
+            mvc.perform(put("/catalogo/panel/tienda").with(rosa).contentType(MediaType.APPLICATION_JSON).content(ok))
+               .andExpect(status().isOk())
+               .andExpect(jsonPath("$.historia").value("Nueva alert(1)historia"))
+               .andExpect(jsonPath("$.tema").value("macaron"))
+               .andExpect(jsonPath("$.costoDespacho").value(3500))
+               .andExpect(jsonPath("$.horarios", hasSize(2)))
+               .andExpect(jsonPath("$.horarios[0].abre").value("08:30"));
+            // El perfil público ya muestra el tema y los horarios nuevos
+            mvc.perform(get("/pastelerias/dona-rosa")).andExpect(jsonPath("$.tema").value("macaron")).andExpect(jsonPath("$.horarios", hasSize(2)));
+
+            // Reglas
+            String temaMalo = ok.replace("macaron", "neon");
+            mvc.perform(put("/catalogo/panel/tienda").with(rosa).contentType(MediaType.APPLICATION_JSON).content(temaMalo))
+               .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensaje").value("Elige uno de los temas"));
+            String alReves = ok.replace("\"08:30\",\"cierra\":\"19:00\"", "\"19:00\",\"cierra\":\"08:30\"");
+            mvc.perform(put("/catalogo/panel/tienda").with(rosa).contentType(MediaType.APPLICATION_JSON).content(alReves))
+               .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensaje").value("La hora de cierre debe ser después de la de apertura."));
+            String repetido = ok.replace("\"dia\":6", "\"dia\":1");
+            mvc.perform(put("/catalogo/panel/tienda").with(rosa).contentType(MediaType.APPLICATION_JSON).content(repetido))
+               .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensaje").value("Hay un día repetido en los horarios."));
+            // Lo que falló no cambió nada
+            mvc.perform(get("/catalogo/panel/tienda").with(rosa)).andExpect(jsonPath("$.horarios", hasSize(2)));
+        } finally {
+            db.update("update emprendulce.pastelerias set historia = ?, tema = ?, radio_despacho_km = ?, costo_despacho = ? where slug = 'dona-rosa'",
+                    antes.get("historia"), antes.get("tema"), antes.get("radio_despacho_km"), antes.get("costo_despacho"));
+            db.update("delete from emprendulce.horarios where pasteleria_id = '00000000-0000-0000-0000-0000000000b1'");
+            for (var h : horariosAntes) db.update("insert into emprendulce.horarios (pasteleria_id, dia, abre, cierra) values ('00000000-0000-0000-0000-0000000000b1', ?, ?, ?)",
+                    h.get("dia"), h.get("abre"), h.get("cierra"));
+        }
+    }
+
+    @Test @Order(30)
+    void direccionesSinIdYUbicacion() throws Exception {
+        // El detalle se pide por los nombres cortos, sin id
+        mvc.perform(get("/pastelerias/dona-rosa/productos/galletas-de-avena"))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.nombre").value("Galletas de avena"))
+           .andExpect(jsonPath("$.slug").value("galletas-de-avena"))
+           .andExpect(jsonPath("$.pasteleria.slug").value("dona-rosa"));
+        // Producto de otra pastelería con esa dirección, o nombres con caracteres raros: 404
+        mvc.perform(get("/pastelerias/lila-vegana/productos/galletas-de-avena")).andExpect(status().isNotFound());
+        mvc.perform(get("/pastelerias/dona-rosa/productos/..%2F..%2Fetc")).andExpect(status().is4xxClientError());
+        mvc.perform(get("/pastelerias/dona-rosa/productos/GALLETAS")).andExpect(status().isNotFound());
+        // Una dirección que no existe en el servicio responde 404, no 500
+        mvc.perform(get("/pastelerias/dona-rosa/productos/galletas-de-avena/otra-cosa")).andExpect(status().isNotFound());
+        // "Sin gluten" y "Veganos" muestran todo lo marcado así, esté en la categoría que esté
+        mvc.perform(get("/catalogo/categorias")).andExpect(jsonPath("$[?(@.slug=='sin-gluten')].icono").value(org.hamcrest.Matchers.contains("sin-gluten")));
+        mvc.perform(get("/catalogo/productos").param("categoria", "sin-gluten"))
+           .andExpect(jsonPath("$.productos[*].sinGluten", org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is(true))))
+           .andExpect(jsonPath("$.productos", org.hamcrest.Matchers.not(org.hamcrest.Matchers.empty())));
+        mvc.perform(get("/catalogo/productos").param("categoria", "veganos"))
+           .andExpect(jsonPath("$.productos[*].vegano", org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is(true))));
+        // Las tarjetas traen el slug para armar el enlace
+        mvc.perform(get("/catalogo/productos").param("q", "galletas de avena"))
+           .andExpect(jsonPath("$.productos[0].slug").isString());
+        // El perfil y la lista de pastelerías traen el punto del mapa (y la lista, la foto para el carrusel)
+        mvc.perform(get("/pastelerias/dona-rosa")).andExpect(jsonPath("$.lat").isNumber()).andExpect(jsonPath("$.lng").isNumber());
+        mvc.perform(get("/pastelerias")).andExpect(jsonPath("$[0].lat").isNumber()).andExpect(jsonPath("$[0]", org.hamcrest.Matchers.hasKey("foto")));
+    }
+
+    @Test @Order(31)
+    void nombreRepetidoRecibeOtraDireccion() throws Exception {
+        var rosa = token("fb-rosa-002", true);
+        String form = FORM.replace("Torta de prueba", "Torta de prueba gemela");
+        var a = mvc.perform(post("/catalogo/panel/productos").with(rosa).contentType(MediaType.APPLICATION_JSON).content(form)).andReturn();
+        var b = mvc.perform(post("/catalogo/panel/productos").with(rosa).contentType(MediaType.APPLICATION_JSON).content(form)).andReturn();
+        String idA = com.jayway.jsonpath.JsonPath.read(a.getResponse().getContentAsString(), "$.id");
+        String idB = com.jayway.jsonpath.JsonPath.read(b.getResponse().getContentAsString(), "$.id");
+        assertThat(db.queryForObject("select slug from emprendulce.productos where id = ?::uuid", String.class, idA)).isEqualTo("torta-de-prueba-gemela");
+        assertThat(db.queryForObject("select slug from emprendulce.productos where id = ?::uuid", String.class, idB)).isEqualTo("torta-de-prueba-gemela-2");
+    }
+}

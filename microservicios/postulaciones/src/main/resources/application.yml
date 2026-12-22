@@ -1,0 +1,43 @@
+# Microservicio de Postulaciones.
+server:
+  port: 8086
+  error:
+    include-message: never
+
+spring:
+  application:
+    name: postulaciones
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:15432/emprendulce}
+    username: ${DB_USUARIO:emprendulce}
+    password: ${DB_CLAVE}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PUERTO:6379}
+      password: ${REDIS_CLAVE}
+  kafka:
+    bootstrap-servers: ${KAFKA:localhost:9092}
+    producer:
+      properties:
+        max.block.ms: 3000
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: https://securetoken.google.com/${FIREBASE_PROJECT_ID}
+          jwk-set-uri: ${JWK_URI:https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com}
+          audiences: ${FIREBASE_PROJECT_ID}
+
+emprendulce:
+  kafka:
+    tema-postulaciones: postulaciones.eventos
+  # Buscar la dirección en el mapa al aprobar (Nominatim de OpenStreetMap, gratis). false = usar el centro de la comuna.
+  geocodificar: ${GEOCODIFICAR:true}
+  nominatim: ${NOMINATIM_URL:https://nominatim.openstreetmap.org}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

@@ -1,0 +1,236 @@
+package cl.emprendulce.catalogo.publico;
+
+import cl.emprendulce.catalogo.comun.Estrellas;
+import cl.emprendulce.catalogo.publico.Vistas.*;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+/**
+ * Consultas del catálogo público, en SQL directo (con PostGIS para las distancias).
+ * Todos los valores van como parámetros (:nombre), nunca pegados al SQL: así no hay inyección.
+ */
+@Repository
+public class CatalogoRepositorio {
+
+    private final NamedParameterJdbcTemplate db;
+
+    public CatalogoRepositorio(NamedParameterJdbcTemplate db) {
+        this.db = db;
+    }
+
+    /** Las 6 categorías (tortas, pasteles, cupcakes...). */
+    public List<Categoria> categorias() {
+        return db.query("select id, nombre, slug, icono from emprendulce.categorias order by id",
+                (r, i) -> new Categoria(r.getInt("id"), r.getString("nombre"), r.getString("slug"), r.getString("icono")));
+    }
+
+    /** Los alérgenos (gluten, lactosa, huevo...). */
+    public List<Alergeno> alergenos() {
+        return db.query("select id, nombre from emprendulce.alergenos order by id",
+                (r, i) -> new Alergeno(r.getInt("id"), r.getString("nombre")));
+    }
+
+    /**
+     * Busca productos con los filtros. Pide uno más de lo que muestra para saber si hay otra página.
+     * Cada filtro que viene suma su condición al WHERE; los que no vienen no se usan.
+     */
+    public Pagina buscar(Filtros f) {
+        MapSqlParameterSource p = new MapSqlParameterSource();
+        StringBuilder sql = new StringBuilder(SELECT_TARJETA);
+        boolean hayPunto = f.lat() != null;
+        p.addValue("lat", hayPunto ? f.lat() : 0.0).addValue("lng", hayPunto ? f.lng() : 0.0).addValue("hayPunto", hayPunto);
+
+        // Texto: búsqueda en español por palabras, o que el nombre del producto o la pastelería lo contenga
+        if (f.q() != null) {
+            sql.append(" and (to_tsvector('spanish', pr.nombre || ' ' || coalesce(pr.descripcion, '')) @@ plainto_tsquery('spanish', :q)"
+                    + " or pr.nombre ilike :qLike escape '\\' or pa.nombre ilike :qLike escape '\\')");
+            p.addValue("q", f.q()).addValue("qLike", "%" + escaparLike(f.q()) + "%");
+        }
+        // "Veganos" y "Sin gluten" son categorías de dieta: muestran todo lo marcado así, esté en la categoría que esté
+        if ("veganos".equals(f.categoria())) sql.append(" and (c.slug = 'veganos' or pr.es_vegano)");
+        else if ("sin-gluten".equals(f.categoria())) sql.append(" and (c.slug = 'sin-gluten' or pr.sin_gluten)");
+        else if (f.categoria() != null) { sql.append(" and c.slug = :cat"); p.addValue("cat", f.categoria()); }
+        if (Boolean.TRUE.equals(f.vegano())) sql.append(" and pr.es_vegano");
+        if (Boolean.TRUE.equals(f.sinGluten())) sql.append(" and pr.sin_gluten");
+        if (hayPunto && f.km() != null) {
+            sql.append(" and ST_DWithin(pa.ubicacion, ST_MakePoint(:lng, :lat)::geography, :metros)");
+            p.addValue("metros", f.km() * 1000);
+        }
+        sql.append(GROUP_TARJETA);
+        if (f.precioMax() != null) { sql.append(" having min(t.precio) <= :precioMax"); p.addValue("precioMax", f.precioMax()); }
+
+        // Orden: el valor que llega se compara con una lista fija, nunca se pega al SQL
+        sql.append(switch (f.orden() == null ? "" : f.orden()) {
+            case "precio_asc" -> " order by precio_desde asc, pr.nombre";
+            case "precio_desc" -> " order by precio_desde desc, pr.nombre";
+            case "cercania" -> hayPunto ? " order by distancia asc nulls last" : " order by pa.promedio_estrellas desc";
+            case "estrellas" -> " order by pa.promedio_estrellas desc, pa.total_resenas desc, pr.nombre";
+            default -> " order by pa.verificada desc, pa.promedio_estrellas desc, pr.creado_en desc";
+        });
+        sql.append(" limit :lim offset :off");
+        p.addValue("lim", f.tamano() + 1).addValue("off", f.pagina() * f.tamano());
+
+        List<TarjetaProducto> lista = db.query(sql.toString(), p, this::tarjeta);
+        boolean hayMas = lista.size() > f.tamano();
+        return new Pagina(hayMas ? lista.subList(0, f.tamano()) : lista, hayMas);
+    }
+
+    /** Detalle de un producto visible: datos, tamaños, alérgenos y su pastelería. */
+    public Optional<DetalleProducto> detalle(UUID id) {
+        var filas = db.query("""
+                select pr.*, c.id cat_id, c.nombre cat_nombre, c.slug cat_slug, c.icono cat_icono,
+                       pa.nombre pa_nombre, pa.slug pa_slug, pa.verificada, pa.promedio_estrellas, pa.total_resenas, pa.nivel
+                from emprendulce.productos pr
+                join emprendulce.categorias c on c.id = pr.categoria_id
+                join emprendulce.pastelerias pa on pa.id = pr.pasteleria_id and pa.estado = 'activa'
+                where pr.id = :id and pr.visible and pr.eliminado_en is null""",
+                new MapSqlParameterSource("id", id), (r, i) -> new Object[] {
+                        r.getString("nombre"), r.getString("descripcion"), r.getString("foto"),
+                        new Categoria(r.getInt("cat_id"), r.getString("cat_nombre"), r.getString("cat_slug"), r.getString("cat_icono")),
+                        r.getBoolean("es_vegano"), r.getBoolean("sin_gluten"), r.getBoolean("personalizable"), r.getInt("dias_anticipo"),
+                        resumen(r, "pa_nombre", "pa_slug"), r.getString("slug")});
+        if (filas.isEmpty()) return Optional.empty();
+        Object[] f = filas.get(0);
+        return Optional.of(new DetalleProducto(id.toString(), (String) f[0], (String) f[9], (String) f[1], (String) f[2], (Categoria) f[3],
+                (boolean) f[4], (boolean) f[5], (boolean) f[6], (int) f[7], tamanos(id), alergenosDe(id), (PasteleriaResumen) f[8]));
+    }
+
+    /**
+     * Detalle de un producto a partir de su dirección legible: /p/dona-rosa/galletas-de-avena.
+     * Busca el id con los dos nombres cortos y después arma el mismo detalle de siempre.
+     */
+    public Optional<DetalleProducto> detallePorSlugs(String pasteleria, String producto) {
+        List<UUID> ids = db.query("""
+                select pr.id from emprendulce.productos pr
+                join emprendulce.pastelerias pa on pa.id = pr.pasteleria_id and pa.estado = 'activa'
+                where pa.slug = :pa and pr.slug = :pr and pr.visible and pr.eliminado_en is null""",
+                new MapSqlParameterSource("pa", pasteleria).addValue("pr", producto), (r, i) -> r.getObject("id", UUID.class));
+        return ids.isEmpty() ? Optional.empty() : detalle(ids.get(0));
+    }
+
+    /** Tamaños de un producto, del más barato al más caro. */
+    public List<Tamano> tamanos(UUID producto) {
+        return db.query("select id, nombre, porciones, precio from emprendulce.tamanos_producto where producto_id = :id order by precio",
+                new MapSqlParameterSource("id", producto),
+                (r, i) -> new Tamano(r.getString("id"), r.getString("nombre"), (Integer) r.getObject("porciones"), r.getInt("precio")));
+    }
+
+    /** Alérgenos de un producto. */
+    public List<Alergeno> alergenosDe(UUID producto) {
+        return db.query("""
+                select a.id, a.nombre from emprendulce.producto_alergenos pa
+                join emprendulce.alergenos a on a.id = pa.alergeno_id where pa.producto_id = :id order by a.id""",
+                new MapSqlParameterSource("id", producto), (r, i) -> new Alergeno(r.getInt("id"), r.getString("nombre")));
+    }
+
+    /** Perfil público de una pastelería: datos, horarios, productos visibles y las 5 reseñas más nuevas. */
+    public Optional<PerfilPasteleria> perfil(String slug) {
+        var p = new MapSqlParameterSource("slug", slug);
+        var filas = db.query("select *, ST_Y(ubicacion::geometry) lat, ST_X(ubicacion::geometry) lng from emprendulce.pastelerias where slug = :slug and estado = 'activa'", p, (r, i) -> r.getObject("id", UUID.class) == null ? null : new Object[] {
+                r.getObject("id", UUID.class), r.getString("nombre"), r.getString("historia"), r.getString("foto_chef"),
+                r.getString("foto_local"), r.getString("tema"), r.getString("direccion"), r.getString("comuna"),
+                r.getBoolean("verificada"), r.getDouble("promedio_estrellas"), r.getInt("total_resenas"),
+                r.getString("nivel"), r.getInt("costo_despacho"),
+                r.getObject("lat") == null ? null : r.getDouble("lat"), r.getObject("lng") == null ? null : r.getDouble("lng")});
+        if (filas.isEmpty()) return Optional.empty();
+        Object[] f = filas.get(0);
+        UUID id = (UUID) f[0];
+        var pid = new MapSqlParameterSource("id", id).addValue("lat", 0.0).addValue("lng", 0.0).addValue("hayPunto", false);
+
+        List<Horario> horarios = db.query("select dia, to_char(abre, 'HH24:MI') abre, to_char(cierra, 'HH24:MI') cierra from emprendulce.horarios where pasteleria_id = :id order by dia",
+                pid, (r, i) -> new Horario(r.getInt("dia"), r.getString("abre"), r.getString("cierra")));
+        List<TarjetaProducto> productos = db.query(SELECT_TARJETA + " and pa.id = :id" + GROUP_TARJETA + " order by pr.creado_en desc", pid, this::tarjeta);
+        DateTimeFormatter dia = DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.of("es", "CL"));
+        List<Resena> resenas = db.query("""
+                select r.id::text id, r.estrellas, r.texto, split_part(u.nombre, ' ', 1) autora, r.creado_en
+                from emprendulce.resenas r join emprendulce.usuarios u on u.id = r.clienta_id
+                where r.pasteleria_id = :id and r.estado = 'publicada' order by r.creado_en desc limit 5""",
+                pid, (r, i) -> new Resena(r.getString("id"), r.getInt("estrellas"), r.getString("texto"), r.getString("autora"),
+                        r.getObject("creado_en", java.time.OffsetDateTime.class).format(dia)));
+
+        double prom = (double) f[9];
+        int total = (int) f[10];
+        return Optional.of(new PerfilPasteleria((String) f[1], slug, (String) f[2], (String) f[3], (String) f[4], (String) f[5],
+                (String) f[6], (String) f[7], (boolean) f[8], prom, total, Estrellas.color(prom, total), (String) f[11], (int) f[12],
+                (Double) f[13], (Double) f[14], horarios, productos, resenas));
+    }
+
+    /** Pastelerías activas; si viene un punto, con su distancia y ordenadas de la más cercana. */
+    public List<TarjetaPasteleria> pastelerias(Double lat, Double lng, Double km) {
+        boolean hayPunto = lat != null && lng != null;
+        var p = new MapSqlParameterSource("lat", hayPunto ? lat : 0.0).addValue("lng", hayPunto ? lng : 0.0)
+                .addValue("metros", (km == null ? 50 : Math.min(km, 50)) * 1000);
+        String sql = """
+                select pa.nombre, pa.slug, pa.comuna, pa.verificada, pa.promedio_estrellas, pa.total_resenas, pa.nivel,
+                       coalesce(pa.foto_local, pa.foto_chef) foto,
+                       ST_Y(pa.ubicacion::geometry) lat, ST_X(pa.ubicacion::geometry) lng,
+                       %s distancia,
+                       (select count(*) from emprendulce.productos pr where pr.pasteleria_id = pa.id and pr.visible and pr.eliminado_en is null) productos
+                from emprendulce.pastelerias pa where pa.estado = 'activa' %s
+                order by %s""".formatted(
+                hayPunto ? "round((ST_Distance(pa.ubicacion, ST_MakePoint(:lng, :lat)::geography) / 1000)::numeric, 1)" : "null::numeric",
+                hayPunto ? "and ST_DWithin(pa.ubicacion, ST_MakePoint(:lng, :lat)::geography, :metros)" : "",
+                hayPunto ? "distancia" : "pa.verificada desc, pa.promedio_estrellas desc");
+        return db.query(sql, p, (r, i) -> new TarjetaPasteleria(r.getString("nombre"), r.getString("slug"), r.getString("comuna"),
+                r.getBoolean("verificada"), r.getDouble("promedio_estrellas"), r.getInt("total_resenas"),
+                Estrellas.color(r.getDouble("promedio_estrellas"), r.getInt("total_resenas")), r.getString("nivel"),
+                r.getObject("distancia") == null ? null : r.getDouble("distancia"), r.getInt("productos"), r.getString("foto"),
+                r.getObject("lat") == null ? null : r.getDouble("lat"), r.getObject("lng") == null ? null : r.getDouble("lng")));
+    }
+
+    /** Packs sorpresa vigentes a menos de km del punto, del más cercano al más lejano. */
+    public List<Pack> packs(double lat, double lng, double km) {
+        var p = new MapSqlParameterSource("lat", lat).addValue("lng", lng).addValue("metros", Math.min(km, 50) * 1000);
+        return db.query("""
+                select v.id, v.titulo, v.descripcion, v.precio_original, v.precio, v.disponibles, v.retiro_hasta, v.nivel,
+                       round((ST_Distance(v.ubicacion, ST_MakePoint(:lng, :lat)::geography) / 1000)::numeric, 1) distancia,
+                       v.pasteleria, pa.slug
+                from emprendulce.v_packs_vigentes v join emprendulce.pastelerias pa on pa.id = v.pasteleria_id
+                where ST_DWithin(v.ubicacion, ST_MakePoint(:lng, :lat)::geography, :metros)
+                order by distancia""", p,
+                (r, i) -> new Pack(r.getString("id"), r.getString("titulo"), r.getString("descripcion"), r.getInt("precio_original"),
+                        r.getInt("precio"), r.getInt("disponibles"), r.getObject("retiro_hasta", java.time.OffsetDateTime.class).toString(),
+                        r.getDouble("distancia"), r.getString("pasteleria"), r.getString("slug"), r.getString("nivel")));
+    }
+
+    // ----- Piezas de SQL que se repiten: la tarjeta de producto con su precio más bajo -----
+    private static final String SELECT_TARJETA = """
+            select pr.id, pr.nombre, pr.slug, pr.foto, pr.es_vegano, pr.sin_gluten, pr.creado_en, c.slug categoria, c.icono,
+                   min(t.precio) precio_desde, pa.nombre pa_nombre, pa.slug pa_slug, pa.verificada,
+                   pa.promedio_estrellas, pa.total_resenas, pa.nivel,
+                   case when :hayPunto then round((ST_Distance(pa.ubicacion, ST_MakePoint(:lng, :lat)::geography) / 1000)::numeric, 1) end distancia
+            from emprendulce.productos pr
+            join emprendulce.pastelerias pa on pa.id = pr.pasteleria_id and pa.estado = 'activa'
+            join emprendulce.categorias c on c.id = pr.categoria_id
+            join emprendulce.tamanos_producto t on t.producto_id = pr.id
+            where pr.visible and pr.eliminado_en is null""";
+    private static final String GROUP_TARJETA = " group by pr.id, c.id, pa.id";
+
+    /** Convierte una fila en tarjeta de producto. */
+    private TarjetaProducto tarjeta(ResultSet r, int i) throws SQLException {
+        return new TarjetaProducto(r.getString("id"), r.getString("nombre"), r.getString("slug"), r.getString("foto"), r.getString("categoria"),
+                r.getString("icono"), r.getBoolean("es_vegano"), r.getBoolean("sin_gluten"), r.getInt("precio_desde"),
+                r.getObject("distancia") == null ? null : r.getDouble("distancia"), resumen(r, "pa_nombre", "pa_slug"));
+    }
+
+    /** Arma el resumen de la pastelería (nombre, estrellas y su color) desde una fila. */
+    private static PasteleriaResumen resumen(ResultSet r, String colNombre, String colSlug) throws SQLException {
+        double prom = r.getDouble("promedio_estrellas");
+        int total = r.getInt("total_resenas");
+        return new PasteleriaResumen(r.getString(colNombre), r.getString(colSlug), r.getBoolean("verificada"), prom, total,
+                Estrellas.color(prom, total), r.getString("nivel"));
+    }
+
+    /** Escapa % y _ para que se busquen como letras y no como comodines del LIKE. */
+    static String escaparLike(String s) {
+        return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+}

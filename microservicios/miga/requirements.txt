@@ -1,0 +1,12 @@
+# Servidor web
+fastapi==0.168.4
+uvicorn==0.54.0
+# Bases de datos
+psycopg[binary,pool]==3.3.10
+pgvector==0.5.1
+redis==8.2.1
+pymongo==4.20.3
+# Llamadas a Groq, Gemini y a los otros microservicios
+httpx==0.29.0
+# Verificar el token de Firebase
+PyJWT[crypto]==2.15.0

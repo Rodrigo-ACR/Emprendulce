@@ -1,0 +1,56 @@
+# Microservicio de Usuarios. Todo lo secreto llega por variables de entorno.
+server:
+  port: 8081
+  error:
+    include-message: never      # nunca mostrar detalles internos al cliente
+
+spring:
+  application:
+    name: usuarios
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:15432/emprendulce}
+    username: ${DB_USUARIO:emprendulce}
+    password: ${DB_CLAVE}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate        # las tablas las crea el SQL de Base de datos, no Hibernate
+    properties:
+      hibernate.default_schema: emprendulce
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PUERTO:6379}
+      password: ${REDIS_CLAVE}
+  kafka:
+    bootstrap-servers: ${KAFKA:localhost:9092}
+    producer:
+      properties:
+        max.block.ms: 3000      # si Kafka está caído, no congela la petición
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Firebase Auth firma los tokens con llaves públicas de Google: no se necesita ninguna llave privada.
+          issuer-uri: https://securetoken.google.com/${FIREBASE_PROJECT_ID}
+          jwk-set-uri: https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com
+          audiences: ${FIREBASE_PROJECT_ID}
+
+emprendulce:
+  dos-pasos:
+    secreto: ${CODIGO_SECRETO}          # para el hash de los códigos (mínimo 32 caracteres)
+    duracion-codigo: 10m
+    intentos: 5
+    bloqueo: 15m
+    espera-reenvio: 30s
+    envios-por-hora: 5
+    sesion-verificada: 30d
+    dispositivo-confiable: 30d
+  kafka:
+    tema-seguridad: seguridad.eventos
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

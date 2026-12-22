@@ -1,0 +1,290 @@
+# =====================================================================
+#  EMPRENDULCE, todo el proyecto con un comando (desde esta carpeta, la raíz)
+#
+#  Levantar:   docker compose up -d --build
+#  Ver estado: docker compose ps
+#  Apagar:     docker compose down        (los datos quedan guardados)
+#
+#  Entrada única:  https://localhost   (Caddy, con HTTPS forzado)
+#    /api/...  -> bff  -> microservicios
+#    lo demás  -> frontend (la web construida)
+#
+#  Puertos abiertos en tu PC (solo en 127.0.0.1, nadie de tu red los ve):
+#    80/443 Caddy, 8080 BFF (para npm run dev), y las bases de datos para revisarlas.
+#  Los microservicios NO tienen puerto: solo el BFF los alcanza, por la red interna de Docker.
+#
+#  Carpetas: frontend/, bff/, microservicios/<nombre>/, base-de-datos/, infraestructura/caddy/, archivos/
+#  Las claves van en el archivo .env de esta misma carpeta (nunca se sube a GitHub).
+# =====================================================================
+name: emprendulce
+
+services:
+  postgres:
+    build: { context: ./base-de-datos/docker, dockerfile: Dockerfile.postgres }
+    container_name: ed-postgres
+    environment:
+      POSTGRES_DB: emprendulce
+      POSTGRES_USER: ${PG_USUARIO:-emprendulce}
+      POSTGRES_PASSWORD: ${PG_CLAVE:?Falta PG_CLAVE en el archivo .env}
+      # Una clave por microservicio (las crea infraestructura/claves/cambiar-claves.ps1)
+      PG_CLAVE_USUARIOS: ${PG_CLAVE_USUARIOS:?Corre infraestructura/claves/cambiar-claves.ps1}
+      PG_CLAVE_CATALOGO: ${PG_CLAVE_CATALOGO:?Corre infraestructura/claves/cambiar-claves.ps1}
+      PG_CLAVE_PEDIDOS: ${PG_CLAVE_PEDIDOS:?Corre infraestructura/claves/cambiar-claves.ps1}
+      PG_CLAVE_ARCHIVOS: ${PG_CLAVE_ARCHIVOS:?Corre infraestructura/claves/cambiar-claves.ps1}
+      PG_CLAVE_POSTULACIONES: ${PG_CLAVE_POSTULACIONES:?Corre infraestructura/claves/cambiar-claves.ps1}
+      PG_CLAVE_REPORTES: ${PG_CLAVE_REPORTES:?Corre infraestructura/claves/cambiar-claves.ps1}
+      PG_CLAVE_MIGA: ${PG_CLAVE_MIGA:?Corre infraestructura/claves/cambiar-claves.ps1}
+      TZ: America/Santiago
+    ports: ["127.0.0.1:${PG_PUERTO:-5433}:5432"]   # 5433 en tu PC, por si ya tienes otro PostgreSQL en el 5432
+    volumes:
+      - pg_datos:/var/lib/postgresql/data
+      - ./base-de-datos/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USUARIO:-emprendulce} -d emprendulce"]
+      interval: 10s
+      retries: 5
+
+  mongo:
+    image: mongo:8
+    container_name: ed-mongo
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USUARIO:-emprendulce}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_CLAVE:?Falta MONGO_CLAVE en el archivo .env}
+      MONGO_INITDB_DATABASE: emprendulce
+    ports: ["127.0.0.1:27017:27017"]
+    volumes:
+      - mongo_datos:/data/db
+      - ./base-de-datos/mongodb:/docker-entrypoint-initdb.d:ro
+
+  redis:
+    image: redis:7-alpine
+    container_name: ed-redis
+    command: >
+      redis-server --requirepass ${REDIS_CLAVE:?Falta REDIS_CLAVE en el archivo .env}
+      --appendonly yes --rename-command FLUSHALL "" --rename-command CONFIG ""
+    ports: ["127.0.0.1:6379:6379"]
+    volumes: [redis_datos:/data]
+
+  kafka:
+    image: apache/kafka:4.3.1           # versión fija (la misma que bajó "latest"): no cambia sola
+    container_name: ed-kafka
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller          # modo KRaft, sin Zookeeper
+      KAFKA_LISTENERS: INTERNO://:29092,EXTERNO://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNO://kafka:29092,EXTERNO://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNO:PLAINTEXT,EXTERNO:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNO
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    ports: ["127.0.0.1:9092:9092"]
+    volumes: [kafka_datos:/var/lib/kafka/data]
+
+  # ---------- Microservicios ----------
+  usuarios:
+    build: ./microservicios/usuarios
+    container_name: ed-usuarios
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/emprendulce
+      DB_USUARIO: ed_usuarios          # su propio usuario, con permisos mínimos
+      DB_CLAVE: ${PG_CLAVE_USUARIOS}
+      REDIS_HOST: redis
+      REDIS_CLAVE: ${REDIS_CLAVE}
+      KAFKA: kafka:29092
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:?Falta FIREBASE_PROJECT_ID en el archivo .env}
+      CODIGO_SECRETO: ${CODIGO_SECRETO:?Falta CODIGO_SECRETO en el archivo .env}
+      TZ: America/Santiago
+    # Sin puerto hacia tu PC: solo el BFF habla con Usuarios
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+      kafka: { condition: service_started }
+
+  catalogo:
+    build: ./microservicios/catalogo
+    container_name: ed-catalogo
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/emprendulce
+      DB_USUARIO: ed_catalogo          # su propio usuario, con permisos mínimos
+      DB_CLAVE: ${PG_CLAVE_CATALOGO}
+      REDIS_HOST: redis
+      REDIS_CLAVE: ${REDIS_CLAVE}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID}
+      TZ: America/Santiago
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+
+  # ---------- BFF: la única puerta a los microservicios ----------
+  bff:
+    build: ./bff
+    container_name: ed-bff
+    environment:
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID}
+      REDIS_HOST: redis
+      REDIS_CLAVE: ${REDIS_CLAVE}
+      USUARIOS_URI: http://usuarios:8081
+      CATALOGO_URI: http://catalogo:8082
+      PEDIDOS_URI: http://pedidos:8083
+      ARCHIVOS_URI: http://archivos:8084
+      MIGA_URI: http://miga:8090
+      POSTULACIONES_URI: http://postulaciones:8086
+      REPORTES_URI: http://reportes:8087
+      ORIGENES: ${URL_WEB:-https://localhost},http://localhost:5173
+      TZ: America/Santiago
+    # Abierto solo para el modo desarrollo (npm run dev en http://localhost:5173)
+    ports: ["127.0.0.1:${BFF_PUERTO:-8080}:8080"]
+    depends_on: [usuarios, catalogo, pedidos, archivos, miga, postulaciones, reportes, redis]
+
+  # ---------- La web construida (nginx), detrás de Caddy ----------
+  frontend:
+    build: ./frontend
+    container_name: ed-frontend
+    # Sin puerto: se entra por Caddy (https://localhost)
+
+  # ---------- Caddy: HTTPS forzado y cabeceras de seguridad ----------
+  caddy:
+    image: caddy:2-alpine
+    container_name: ed-caddy
+    ports:
+      - "127.0.0.1:80:80"      # solo para redirigir a https
+      - "127.0.0.1:443:443"
+    volumes:
+      - ./infraestructura/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_datos:/data        # aquí guarda el certificado local y su autoridad (CA)
+      - caddy_config:/config
+    depends_on: [bff, frontend]
+
+  reportes:
+    build: ./microservicios/reportes
+    container_name: ed-reportes
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/emprendulce
+      DB_USUARIO: ed_reportes          # su propio usuario, con permisos mínimos
+      DB_CLAVE: ${PG_CLAVE_REPORTES}
+      REDIS_HOST: redis
+      REDIS_CLAVE: ${REDIS_CLAVE}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID}
+      TZ: America/Santiago
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+
+  postulaciones:
+    build: ./microservicios/postulaciones
+    container_name: ed-postulaciones
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/emprendulce
+      DB_USUARIO: ed_postulaciones          # su propio usuario, con permisos mínimos
+      DB_CLAVE: ${PG_CLAVE_POSTULACIONES}
+      REDIS_HOST: redis
+      REDIS_CLAVE: ${REDIS_CLAVE}
+      KAFKA: kafka:29092
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID}
+      # Busca la dirección en el mapa al aprobar (Nominatim, gratis). Sin internet usa el centro de la comuna.
+      GEOCODIFICAR: ${GEOCODIFICAR:-true}
+      TZ: America/Santiago
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+      kafka: { condition: service_started }
+
+  miga:
+    build: ./microservicios/miga
+    container_name: ed-miga
+    environment:
+      PG_HOST: postgres
+      PG_PUERTO: 5432
+      PG_BASE: emprendulce
+      PG_USUARIO: ed_miga             # su propio usuario, con permisos mínimos
+      PG_CLAVE: ${PG_CLAVE_MIGA}
+      REDIS_HOST: redis
+      REDIS_CLAVE: ${REDIS_CLAVE}
+      MONGO_URI: mongodb://${MONGO_USUARIO:-emprendulce}:${MONGO_CLAVE}@mongo:27017/emprendulce?authSource=admin
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID}
+      # Sin estas llaves Miga trabaja en modo prueba (sin IA y con embeddings locales)
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      CATALOGO_URL: http://catalogo:8082
+      PEDIDOS_URL: http://pedidos:8083
+      MIGA_LIMITE_DIARIO: ${MIGA_LIMITE_DIARIO:-40}
+      TZ: America/Santiago
+    volumes:
+      # El recetario y las preguntas frecuentes se leen desde tu PC: edítalos y Miga los toma en un minuto
+      - ./microservicios/miga/conocimiento:/app/conocimiento:ro
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+      mongo: { condition: service_started }
+
+  archivos:
+    build: ./microservicios/archivos
+    container_name: ed-archivos
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/emprendulce
+      DB_USUARIO: ed_archivos          # su propio usuario, con permisos mínimos
+      DB_CLAVE: ${PG_CLAVE_ARCHIVOS}
+      REDIS_HOST: redis
+      REDIS_CLAVE: ${REDIS_CLAVE}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID}
+      CARPETA_ARCHIVOS: /datos
+      TZ: America/Santiago
+    volumes:
+      # Las fotos quedan en tu PC, en 3.Proyecto\archivos (productos\, pastelerias\ y postulaciones\)
+      - ./archivos:/datos
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+
+  pedidos:
+    build: ./microservicios/pedidos
+    container_name: ed-pedidos
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/emprendulce
+      DB_USUARIO: ed_pedidos          # su propio usuario, con permisos mínimos
+      DB_CLAVE: ${PG_CLAVE_PEDIDOS}
+      REDIS_HOST: redis
+      REDIS_CLAVE: ${REDIS_CLAVE}
+      KAFKA: kafka:29092
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID}
+      URL_WEB: ${URL_WEB:-https://localhost}
+      # El retorno de Webpay entra por la misma dirección de la web (Caddy o Vite reenvían /api al BFF)
+      URL_API: ${URL_WEB:-https://localhost}
+      WEBPAY_MODO: ${WEBPAY_MODO:-simulado}     # simulado (demo), integracion (Transbank de pruebas) o produccion
+      ENTORNO: ${ENTORNO:-desarrollo}           # produccion = no arranca con pagos simulados ni de prueba
+      WEBPAY_CODIGO: ${WEBPAY_CODIGO:-597055555532}   # el de prueba público si no pones el tuyo
+      WEBPAY_LLAVE: ${WEBPAY_LLAVE:-579B532A7440BB0C9079DED94D31EA1615BACEB56610332264630D42D0A36B1C}
+      TZ: America/Santiago
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+      kafka: { condition: service_started }
+
+  notificaciones:
+    build: ./microservicios/notificaciones
+    container_name: ed-notificaciones
+    environment:
+      KAFKA: kafka:29092
+      MONGO_URI: mongodb://${MONGO_USUARIO:-emprendulce}:${MONGO_CLAVE}@mongo:27017/emprendulce?authSource=admin
+      BREVO_API_KEY: ${BREVO_API_KEY:-}            # sin llave = modo prueba
+      REMITENTE_CORREO: ${REMITENTE_CORREO:-no-responder@emprendulce.cl}
+      URL_WEB: ${URL_WEB:-https://localhost}
+      # Imágenes de los correos: públicas con HTTPS en Firebase Hosting (ver infraestructura/imagenes-correo)
+      URL_IMAGENES: ${URL_IMAGENES:-https://localhost/correos/img}
+      TZ: America/Santiago
+    volumes:
+      # En modo prueba los correos aparecen como .html en esta carpeta de tu PC
+      - ./microservicios/notificaciones/correos-de-prueba:/app/correos-de-prueba
+    depends_on: [kafka, mongo]
+
+volumes:
+  pg_datos:
+  mongo_datos:
+  redis_datos:
+  kafka_datos:
+  caddy_datos:
+  caddy_config:

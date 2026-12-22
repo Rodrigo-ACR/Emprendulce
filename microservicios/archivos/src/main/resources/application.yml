@@ -1,0 +1,40 @@
+# Microservicio de Archivos (fotos de productos y pastelerías).
+server:
+  port: 8084
+  error:
+    include-message: never
+
+spring:
+  application:
+    name: archivos
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:15432/emprendulce}
+    username: ${DB_USUARIO:emprendulce}
+    password: ${DB_CLAVE}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PUERTO:6379}
+      password: ${REDIS_CLAVE}
+  servlet:
+    multipart:
+      # Un poco más que el máximo (2 MB las fotos, 5 MB los PDF) para responder un mensaje claro si pesa más
+      max-file-size: 6MB
+      max-request-size: 6MB
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: https://securetoken.google.com/${FIREBASE_PROJECT_ID}
+          jwk-set-uri: ${JWK_URI:https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com}
+          audiences: ${FIREBASE_PROJECT_ID}
+
+emprendulce:
+  # Carpeta donde se guardan las fotos (en Docker es /datos, que en tu PC es 3.Proyecto\Archivos)
+  carpeta: ${CARPETA_ARCHIVOS:./archivos-locales}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

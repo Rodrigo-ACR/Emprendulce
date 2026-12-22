@@ -1,0 +1,57 @@
+# =====================================================================
+#  CADDY: la única entrada de Emprendulce, con HTTPS forzado.
+#
+#  https://localhost
+#    /api/...   -> BFF (backend para el frontend)
+#    todo lo demás -> la web ya construida (contenedor "frontend")
+#  http://localhost -> redirige solo a https (lo hace Caddy por defecto)
+#
+#  En tu PC usa un certificado local que Caddy crea solo (local_certs).
+#  En producción: cambia "localhost" por el dominio real, borra local_certs
+#  y Caddy saca solo un certificado gratis de Let's Encrypt.
+# =====================================================================
+{
+	local_certs
+	# Los avisos de Caddy en español no existen; los registros van a la consola de Docker
+}
+
+localhost {
+	encode zstd gzip
+
+	# --- Cabeceras de seguridad para todo lo que sale ---
+	header {
+		# El navegador no adivina tipos de archivo
+		X-Content-Type-Options "nosniff"
+		# Nadie puede meter la web dentro de un iframe (clickjacking)
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		# Ubicación solo para la propia web (el mapa "cerca de mí"); cámara y micrófono, nunca
+		Permissions-Policy "camera=(), microphone=(), geolocation=(self), payment=()"
+		# Qué puede cargar la página:
+		# - scripts y estilos solo propios (estilos inline por styled-components)
+		# - conexiones al BFF y a Firebase Auth
+		# - imágenes propias y los mapas de OpenStreetMap
+		# - formularios: propios y el de pago de Webpay
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; frame-src https://*.firebaseapp.com; form-action 'self' https://webpay3gint.transbank.cl https://webpay3g.transbank.cl; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+		# HSTS ("solo HTTPS por un año") va SOLO en producción con el dominio real.
+		# En localhost no se activa: haría que el navegador fuerce HTTPS en todos tus proyectos locales.
+		# Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		# No contar qué servidor es
+		-Server
+	}
+
+	# --- La API: todo /api va al BFF, que es el único que habla con los microservicios ---
+	handle /api/* {
+		reverse_proxy bff:8080 {
+			# El BFF saca la IP real de las cabeceras de reenvío para el límite de peticiones.
+			# Caddy reescribe X-Forwarded-For con la IP verdadera, pero "Forwarded" la deja pasar tal cual
+			# y Spring la lee primero: se borra para que nadie invente su IP (hallazgo 8 de la auditoría).
+			header_up -Forwarded
+		}
+	}
+
+	# --- La web: la sirve el contenedor frontend (nginx con la web construida) ---
+	handle {
+		reverse_proxy frontend:80
+	}
+}

@@ -1,0 +1,34 @@
+import { api } from './api.js';
+
+// Todas las llamadas al catálogo. Las públicas no necesitan sesión.
+
+// Quita los filtros vacíos y arma el ?a=1&b=2 de la dirección
+function consulta(params = {}) {
+  const limpio = Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '' && v !== false);
+  return limpio.length ? '?' + new URLSearchParams(limpio).toString() : '';
+}
+
+// ----- Público -----
+export const categorias = () => api('/catalogo/categorias', { sinToken: true });
+export const alergenos = () => api('/catalogo/alergenos', { sinToken: true });
+export const buscarProductos = (filtros) => api('/catalogo/productos' + consulta(filtros), { sinToken: true });
+// Detalle por id (solo para las direcciones antiguas /producto/<id>, que se redirigen a la nueva)
+export const detalleProducto = (id) => api(`/catalogo/productos/${encodeURIComponent(id)}`, { sinToken: true });
+// Detalle por la dirección legible: /p/dona-rosa/galletas-de-avena
+export const productoPorDireccion = (pasteleria, producto) =>
+  api(`/pastelerias/${encodeURIComponent(pasteleria)}/productos/${encodeURIComponent(producto)}`, { sinToken: true });
+export const packsCerca = (punto) => api('/catalogo/packs' + consulta(punto), { sinToken: true });
+export const pastelerias = (punto) => api('/pastelerias' + consulta(punto), { sinToken: true });
+export const perfilPasteleria = (slug) => api(`/pastelerias/${encodeURIComponent(slug)}`, { sinToken: true });
+
+// ----- Panel de la pastelería (piden sesión con dos pasos) -----
+export const misProductos = () => api('/catalogo/panel/productos');
+export const leerMiProducto = (id) => api(`/catalogo/panel/productos/${encodeURIComponent(id)}`);
+export const crearProducto = (datos) => api('/catalogo/panel/productos', { metodo: 'POST', cuerpo: datos });
+export const editarProducto = (id, datos) => api(`/catalogo/panel/productos/${encodeURIComponent(id)}`, { metodo: 'PUT', cuerpo: datos });
+export const cambiarVisible = (id, visible) => api(`/catalogo/panel/productos/${encodeURIComponent(id)}/visible`, { metodo: 'PATCH', cuerpo: { visible } });
+export const eliminarProducto = (id) => api(`/catalogo/panel/productos/${encodeURIComponent(id)}`, { metodo: 'DELETE' });
+
+// Mi tienda (panel de la pastelería)
+export const leerMiTienda = () => api('/catalogo/panel/tienda');
+export const guardarMiTienda = (datos) => api('/catalogo/panel/tienda', { metodo: 'PUT', cuerpo: datos });

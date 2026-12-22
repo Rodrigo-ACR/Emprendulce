@@ -1,0 +1,23 @@
+/* Márgenes, bordes, sombras y medidas de pantalla. */
+:root {
+  --esp-1: 4px;
+  --esp-2: 8px;
+  --esp-3: 12px;
+  --esp-4: 16px;
+  --esp-5: 24px;
+  --esp-6: 32px;
+  --esp-7: 48px;
+
+  --radio-s: 8px;
+  --radio-m: 12px;
+  --radio-l: 16px;
+  --radio-xl: 24px;
+  --radio-pildora: 999px;
+
+  --sombra: 0 6px 18px rgba(90, 58, 46, 0.12);
+  --sombra-lg: 0 16px 40px rgba(90, 58, 46, 0.18);
+  --foco: 0 0 0 3px rgba(232, 112, 138, 0.3);
+
+  --ancho-contenido: 1200px;
+  --alto-barra: 76px;
+}
