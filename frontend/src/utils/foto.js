@@ -1,6 +1,6 @@
 // Prepara una foto en el navegador antes de subirla:
 // 1. Revisa que sea una imagen y que no sea gigante.
-// 2. La gira según el celular (orientación), la achica a máximo 1200 px por lado.
+// 2. La gira según el celular (orientación), la achica a máximo 1200 px por lado (o lo que se pida).
 // 3. La convierte a .webp. Al redibujarla se pierden los datos de la cámara (GPS, modelo del celular).
 // El servidor vuelve a revisar todo: esto es para que suba rápido y liviana.
 
@@ -17,8 +17,12 @@ function aArchivo(canvas, calidad) {
 /**
  * Devuelve un Blob .webp listo para subir, o lanza un Error con un mensaje para mostrar.
  * Ejemplo: const webp = await prepararFoto(input.files[0]);
+ * Opciones (para el banner de la portada, que es más grande y horizontal):
+ * - ladoMaximo: hasta cuántos píxeles se achica el lado más largo (1200 si no se dice).
+ * - minimo: { ancho, alto, mensaje } medidas mínimas propias.
+ * - horizontal: true si tiene que ser más ancha que alta.
  */
-export async function prepararFoto(archivo) {
+export async function prepararFoto(archivo, { ladoMaximo = LADO_MAXIMO, minimo = null, horizontal = false } = {}) {
   // 1. Revisiones rápidas
   if (!archivo) throw new Error('Elige una foto.');
   if (!archivo.type.startsWith('image/')) throw new Error('El archivo no es una imagen.');
@@ -35,9 +39,18 @@ export async function prepararFoto(archivo) {
     imagen.close();
     throw new Error('La foto es muy chica: debe medir al menos 200 x 200 píxeles.');
   }
+  // Esta parte revisa las reglas extra (por ejemplo, las del banner) antes de gastar tiempo en convertirla
+  if (minimo && (imagen.width < minimo.ancho || imagen.height < minimo.alto)) {
+    imagen.close();
+    throw new Error(minimo.mensaje);
+  }
+  if (horizontal && imagen.width <= imagen.height) {
+    imagen.close();
+    throw new Error('Usa una imagen horizontal (más ancha que alta).');
+  }
 
   // Esta parte calcula el tamaño nuevo sin deformarla
-  const escala = Math.min(1, LADO_MAXIMO / Math.max(imagen.width, imagen.height));
+  const escala = Math.min(1, ladoMaximo / Math.max(imagen.width, imagen.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(imagen.width * escala);
   canvas.height = Math.round(imagen.height * escala);

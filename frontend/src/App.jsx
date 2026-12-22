@@ -34,6 +34,7 @@ const AdminPostulaciones = lazy(() => import('./pages/admin/AdminPostulaciones.j
 const AdminPastelerias = lazy(() => import('./pages/admin/AdminPastelerias.jsx'));
 const AdminResenas = lazy(() => import('./pages/admin/AdminResenas.jsx'));
 const AdminReportes = lazy(() => import('./pages/admin/AdminReportes.jsx'));
+const AdminPortada = lazy(() => import('./pages/admin/AdminPortada.jsx'));
 
 // Mapa de rutas de la web: qué página se muestra en cada dirección.
 // Suspense muestra "Calentando el horno..." mientras se descarga la página pedida.
@@ -87,6 +88,7 @@ export default function App() {
             <Route path="pastelerias" element={<AdminPastelerias />} />
             <Route path="reportes" element={<AdminReportes />} />
             <Route path="resenas" element={<AdminResenas />} />
+            <Route path="portada" element={<AdminPortada />} />
           </Route>
         </Route>
       </Routes>

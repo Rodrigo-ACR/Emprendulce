@@ -1,6 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import Icono from '../../components/Icono/Icono.jsx';
+import BannerPortada from '../../components/BannerPortada/BannerPortada.jsx';
 import Boton from '../../components/Boton/Boton.jsx';
 import Grilla from '../../components/Grilla/Grilla.jsx';
 import TarjetaProducto from '../../components/TarjetaProducto/TarjetaProducto.jsx';
@@ -17,21 +18,6 @@ import Mapa from '../../components/Mapa/Mapa.jsx';
 import { enlacePasteleria } from '../../utils/enlaces.js';
 import { useState, useCallback, useMemo } from 'react';
 
-const Portada = styled.section`
-  display: grid;
-  grid-template-columns: 1.2fr 1fr;
-  gap: var(--esp-5);
-  align-items: center;
-  background: linear-gradient(120deg, #fde6ec, var(--color-fondo));
-  border-radius: var(--radio-xl);
-  padding: var(--esp-6);
-  h1 { font-size: var(--tam-xxl); }
-  em { font-family: var(--fuente-destacado); color: var(--color-primario); }
-  p { color: var(--color-texto-suave); }
-  .botones { display: flex; gap: var(--esp-3); flex-wrap: wrap; }
-  .dibujo { display: flex; justify-content: center; }
-  @media (max-width: 820px) { grid-template-columns: 1fr; padding: var(--esp-5); h1 { font-size: 32px; } .dibujo { display: none; } }
-`;
 const Seccion = styled.section`
   margin-top: var(--esp-7);
   .titulo { display: flex; justify-content: space-between; align-items: end; margin-bottom: var(--esp-4); gap: var(--esp-3); }
@@ -95,17 +81,15 @@ export default function Inicio() {
 
   return (
     <>
-      <Portada>
-        <div>
-          <h1>Lo más rico de tu barrio, <em>hecho a mano</em></h1>
-          <p>Tortas, kuchenes y galletas de pastelerías chicas y emprendedores de tu comuna. Lo que sobra hoy, a mitad de precio.</p>
-          <div className="botones">
-            <Boton grande onClick={() => ir('/buscar')}>Ver productos</Boton>
-            <Boton grande variante="contorno" onClick={() => ir('/packs')}>Packs sorpresa</Boton>
-          </div>
+      {/* Banner: la imagen la elige el admin (si no hay, se ve el dibujo de la torta) */}
+      <BannerPortada foto={d.portada?.foto}>
+        <h1>Lo más rico de tu barrio, <em>hecho a mano</em></h1>
+        <p>Tortas, kuchenes y galletas de pastelerías chicas y emprendedores de tu comuna. Lo que sobra hoy, a mitad de precio.</p>
+        <div className="botones">
+          <Boton grande onClick={() => ir('/buscar')}>Ver productos</Boton>
+          <Boton grande variante="contorno" onClick={() => ir('/packs')}>Packs sorpresa</Boton>
         </div>
-        <div className="dibujo"><Icono carpeta="svg-categorias" nombre="torta" tam={220} /></div>
-      </Portada>
+      </BannerPortada>
 
       {/* Categorías: cada una lleva al buscador filtrado */}
       <Seccion aria-labelledby="t-cat">

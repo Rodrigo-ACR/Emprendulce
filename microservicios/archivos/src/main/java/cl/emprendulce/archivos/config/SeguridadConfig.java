@@ -26,9 +26,11 @@ public class SeguridadConfig {
             .authorizeHttpRequests(a -> a
                 .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                 .requestMatchers(HttpMethod.GET, "/archivos/productos/*/*", "/archivos/pastelerias/*/*").permitAll()
-                .requestMatchers(HttpMethod.PUT, "/archivos/panel/**", "/archivos/postulacion/*").authenticated()
+                // Imagen del banner de la portada: verla es público, cambiarla es del admin
+                .requestMatchers(HttpMethod.GET, "/archivos/sitio/portada", "/archivos/sitio/portada/*").permitAll()
+                .requestMatchers(HttpMethod.PUT, "/archivos/panel/**", "/archivos/postulacion/*", "/archivos/admin/portada").authenticated()
                 .requestMatchers(HttpMethod.GET, "/archivos/admin/**").authenticated()
-                .requestMatchers(HttpMethod.DELETE, "/archivos/panel/**").authenticated()
+                .requestMatchers(HttpMethod.DELETE, "/archivos/panel/**", "/archivos/admin/portada").authenticated()
                 .anyRequest().denyAll())
             .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()));
         return http.build();

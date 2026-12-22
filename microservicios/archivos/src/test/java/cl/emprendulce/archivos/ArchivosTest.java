@@ -193,4 +193,52 @@ class ArchivosTest {
            .andExpect(jsonPath("$.mensaje").value("El PDF está incompleto o dañado."));
         mvc.perform(subirArchivo("otra-cosa", pdf("x")).with(andrea)).andExpect(status().isBadRequest());
     }
+
+    // ---------- Imagen del banner de la portada (la elige el admin) ----------
+
+    @Test @Order(20)
+    void soloElAdminCambiaElBanner() throws Exception {
+        // Sin imagen elegida: la web muestra el dibujo
+        mvc.perform(get("/archivos/sitio/portada")).andExpect(status().isOk()).andExpect(jsonPath("$.foto").doesNotExist());
+        // Sin sesión no entra; una pastelería o una clienta ven "no existe"
+        mvc.perform(subir("/archivos/admin/portada", "banner.webp")).andExpect(status().isUnauthorized());
+        mvc.perform(subir("/archivos/admin/portada", "banner.webp").with(rosa())).andExpect(status().isNotFound());
+        mvc.perform(subir("/archivos/admin/portada", "banner.webp").with(como("fb-camila-003"))).andExpect(status().isNotFound());
+        mvc.perform(delete("/archivos/admin/portada").with(rosa())).andExpect(status().isNotFound());
+    }
+
+    @Test @Order(21)
+    void elBannerDebeSerHorizontalYGrande() throws Exception {
+        var admin = como("fb-admin-001");
+        mvc.perform(subir("/archivos/admin/portada", "limpia.webp").with(admin)).andExpect(status().isBadRequest())
+           .andExpect(jsonPath("$.mensaje").value("Para el banner la imagen debe medir al menos 1000 x 400 píxeles."));
+        mvc.perform(subir("/archivos/admin/portada", "vertical.webp").with(admin)).andExpect(status().isBadRequest())
+           .andExpect(jsonPath("$.mensaje").value("Para el banner usa una imagen horizontal (más ancha que alta)."));
+        mvc.perform(subir("/archivos/admin/portada", "foto.png").with(admin)).andExpect(status().isBadRequest());
+    }
+
+    @Test @Order(22)
+    void cambiarVerYQuitarElBanner() throws Exception {
+        var admin = como("fb-admin-001");
+        // Sube una y queda como la actual
+        var r1 = mvc.perform(subir("/archivos/admin/portada", "banner.webp").with(admin)).andExpect(status().isOk()).andReturn();
+        String primera = com.jayway.jsonpath.JsonPath.read(r1.getResponse().getContentAsString(), "$.foto");
+        assertThat(primera).matches("/api/archivos/sitio/portada/[0-9a-f-]{36}\\.webp");
+        mvc.perform(get("/archivos/sitio/portada")).andExpect(jsonPath("$.foto").value(primera));
+        String ruta1 = primera.replace("/api", "");
+        mvc.perform(get(ruta1)).andExpect(status().isOk()).andExpect(header().string("Content-Type", "image/webp"))
+           .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+        // Sube otra: cambia el nombre (no hay caché vieja) y la anterior se borra
+        var r2 = mvc.perform(subir("/archivos/admin/portada", "banner.webp").with(admin)).andExpect(status().isOk()).andReturn();
+        String segunda = com.jayway.jsonpath.JsonPath.read(r2.getResponse().getContentAsString(), "$.foto");
+        assertThat(segunda).isNotEqualTo(primera);
+        mvc.perform(get(ruta1)).andExpect(status().isNotFound());
+        // Nombres raros no salen de la carpeta
+        mvc.perform(get("/archivos/sitio/portada/actual")).andExpect(status().isNotFound());
+        mvc.perform(get("/archivos/sitio/portada/..%2F..%2Fsecreto.webp")).andExpect(status().is4xxClientError());
+        // La quita: vuelve el dibujo y el archivo ya no está
+        mvc.perform(delete("/archivos/admin/portada").with(admin)).andExpect(status().isNoContent());
+        mvc.perform(get("/archivos/sitio/portada")).andExpect(jsonPath("$.foto").doesNotExist());
+        mvc.perform(get(segunda.replace("/api", ""))).andExpect(status().isNotFound());
+    }
 }

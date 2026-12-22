@@ -6,3 +6,8 @@ export const quitarFotoProducto = (id) => api(`/archivos/panel/productos/${encod
 // tipo: 'chef' o 'local'
 export const subirFotoPasteleria = (tipo, webp) => subirArchivo(`/archivos/panel/pastelerias/${tipo}`, webp);
 export const quitarFotoPasteleria = (tipo) => api(`/archivos/panel/pastelerias/${tipo}`, { metodo: 'DELETE' });
+
+// Imagen del banner de la portada. Verla es público; cambiarla o quitarla es solo del admin.
+export const verPortada = () => api('/archivos/sitio/portada');
+export const subirPortada = (webp) => subirArchivo('/archivos/admin/portada', webp);
+export const quitarPortada = () => api('/archivos/admin/portada', { metodo: 'DELETE' });

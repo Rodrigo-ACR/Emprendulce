@@ -24,6 +24,7 @@ const MENUS = {
       ['pastelerias', 'Pastelerías', 'tienda'],
       ['reportes', 'Reportes', 'grafico'],
       ['resenas', 'Reseñas', 'favorito'],
+      ['portada', 'Portada', 'editar'],
     ],
     soloApp: [],
   },
