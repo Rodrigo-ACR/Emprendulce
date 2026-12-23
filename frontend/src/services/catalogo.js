@@ -38,4 +38,8 @@ export const leerMiTienda = () => api('/catalogo/panel/tienda');
 export const guardarMiTienda = (datos) => api('/catalogo/panel/tienda', { metodo: 'PUT', cuerpo: datos });
 // Días cerrados (vacaciones, feriados): se agregan y borran al tiro; devuelven la tienda actualizada
 export const agregarDiaCerrado = (datos) => api('/catalogo/panel/tienda/cerrados', { metodo: 'POST', cuerpo: datos });
+// Reseñas en el panel: listar (filtro 'todas' o 'sin-responder'), responder y quitar la respuesta
+export const misResenas = (filtro = 'todas', pagina = 0) => api(`/catalogo/panel/resenas?filtro=${encodeURIComponent(filtro)}&pagina=${pagina}`);
+export const responderResena = (id, texto) => api(`/catalogo/panel/resenas/${encodeURIComponent(id)}/respuesta`, { metodo: 'PUT', cuerpo: { texto } });
+export const quitarRespuesta = (id) => api(`/catalogo/panel/resenas/${encodeURIComponent(id)}/respuesta`, { metodo: 'DELETE' });
 export const borrarDiaCerrado = (id) => api(`/catalogo/panel/tienda/cerrados/${encodeURIComponent(id)}`, { metodo: 'DELETE' });

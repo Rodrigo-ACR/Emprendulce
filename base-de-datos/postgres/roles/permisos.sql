@@ -115,4 +115,8 @@ BEGIN
         GRANT SELECT ON dias_cerrados TO ed_pedidos;    -- no acepta pedidos los días cerrados
         GRANT SELECT ON dias_cerrados TO ed_miga;
     END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+               WHERE table_schema = 'emprendulce' AND table_name = 'resenas' AND column_name = 'respondida_en') THEN   -- archivo 24
+        GRANT UPDATE (respuesta, respondida_en) ON resenas TO ed_catalogo;   -- la pastelería responde sus reseñas
+    END IF;
 END $$;

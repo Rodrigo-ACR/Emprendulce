@@ -182,13 +182,13 @@ public class CatalogoRepositorio {
         // 2. Las últimas
         var dia = DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.of("es", "CL"));   // igual que en el perfil
         List<Resena> ultimas = db.query("""
-                select r.id::text id, r.estrellas, r.texto, split_part(u.nombre, ' ', 1) autora, r.creado_en, u.avatar->>'avatar' avatar, u.avatar->>'colores' colores
+                select r.id::text id, r.estrellas, r.texto, split_part(u.nombre, ' ', 1) autora, r.creado_en, u.avatar->>'avatar' avatar, u.avatar->>'colores' colores, r.respuesta
                 from emprendulce.resenas r join emprendulce.usuarios u on u.id = r.clienta_id
                 where r.producto_id = :id and r.estado = 'publicada'
                 order by r.creado_en desc""" + " limit " + RESENAS_POR_PRODUCTO, p,
                 (r, i) -> new Resena(r.getString("id"), r.getInt("estrellas"), r.getString("texto"), r.getString("autora"),
                         r.getObject("creado_en", java.time.OffsetDateTime.class).format(dia), avatar(r.getString("avatar")),
-                        colores(r.getString("colores"))));
+                        colores(r.getString("colores")), r.getString("respuesta")));
         return new ResenasProducto(promedio, total, Estrellas.color(promedio, total), ultimas);
     }
 
@@ -278,12 +278,12 @@ public class CatalogoRepositorio {
         List<TarjetaProducto> productos = db.query(SELECT_TARJETA + " and pa.id = :id" + GROUP_TARJETA + " order by pr.creado_en desc", pid, this::tarjeta);
         DateTimeFormatter dia = DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.of("es", "CL"));
         List<Resena> resenas = db.query("""
-                select r.id::text id, r.estrellas, r.texto, split_part(u.nombre, ' ', 1) autora, r.creado_en, u.avatar->>'avatar' avatar, u.avatar->>'colores' colores
+                select r.id::text id, r.estrellas, r.texto, split_part(u.nombre, ' ', 1) autora, r.creado_en, u.avatar->>'avatar' avatar, u.avatar->>'colores' colores, r.respuesta
                 from emprendulce.resenas r join emprendulce.usuarios u on u.id = r.clienta_id
                 where r.pasteleria_id = :id and r.estado = 'publicada' order by r.creado_en desc limit 5""",
                 pid, (r, i) -> new Resena(r.getString("id"), r.getInt("estrellas"), r.getString("texto"), r.getString("autora"),
                         r.getObject("creado_en", java.time.OffsetDateTime.class).format(dia), avatar(r.getString("avatar")),
-                        colores(r.getString("colores"))));
+                        colores(r.getString("colores")), r.getString("respuesta")));
 
         double prom = (double) f[9];
         int total = (int) f[10];
@@ -298,7 +298,7 @@ public class CatalogoRepositorio {
      * Deja pasar solo nombres de avatar con forma conocida (letras, números y guiones).
      * Cualquier otra cosa se cambia por el de siempre: la web arma la ruta del dibujo con este nombre.
      */
-    static String avatar(String nombre) {
+    public static String avatar(String nombre) {
         return nombre != null && nombre.matches("^[a-z0-9-]{1,30}$") ? nombre : "usuario-11";
     }
 

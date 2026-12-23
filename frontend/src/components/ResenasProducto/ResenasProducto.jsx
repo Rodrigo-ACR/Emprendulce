@@ -5,6 +5,7 @@ import FilaDeslizable from '../FilaDeslizable/FilaDeslizable.jsx';
 import Avatar from '../Avatar/Avatar.jsx';
 import Icono from '../Icono/Icono.jsx';
 import { emocion } from '../../utils/emoticones.js';
+import RespuestaPasteleria from '../RespuestaPasteleria/RespuestaPasteleria.jsx';
 
 /*
  * Comentarios de un producto en su página.
@@ -86,6 +87,7 @@ export default function ResenasProducto({ r }) {
               <span>{emocion(o.estrellas).nota}</span>
             </div>
             {o.texto && <p>{o.texto}</p>}
+            <RespuestaPasteleria texto={o.respuesta} />
             <div className="pie"><ReportarResena id={o.id} /></div>
           </article>
         ))}

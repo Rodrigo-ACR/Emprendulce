@@ -18,6 +18,7 @@ import Avatar from '../../components/Avatar/Avatar.jsx';
 import { emocion } from '../../utils/emoticones.js';
 import { tema as buscarTema } from '../../styles/temas.js';
 import AvisoPasteleria from '../../components/AvisoPasteleria/AvisoPasteleria.jsx';
+import RespuestaPasteleria from '../../components/RespuestaPasteleria/RespuestaPasteleria.jsx';
 import { estadoAhora } from '../../utils/disponibilidad.js';
 
 const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
@@ -164,6 +165,7 @@ export default function Pasteleria() {
                 </div>
                 {/* React escapa el texto: una reseña con <script> se ve como texto */}
                 <p>{r.texto}</p>
+                <RespuestaPasteleria texto={r.respuesta} nombre={p.nombre} />
                 <small style={{ color: 'var(--color-texto-suave)', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                   <span>{r.fecha}</span><ReportarResena id={r.id} />
                 </small>

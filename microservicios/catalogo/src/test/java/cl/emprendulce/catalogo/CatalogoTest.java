@@ -292,6 +292,42 @@ class CatalogoTest {
         }
     }
 
+    @Test @Order(22)
+    void responderResenas() throws Exception {
+        var rosa = token("fb-rosa-002", true);
+        var lila = token("fb-lila-005", true);
+        // Una reseña publicada de Doña Rosa para responder
+        String id = db.queryForObject("""
+                select id::text from emprendulce.resenas
+                where pasteleria_id = '00000000-0000-0000-0000-0000000000b1' and estado = 'publicada' order by creado_en desc limit 1""", String.class);
+        var antes = db.queryForMap("select respuesta, respondida_en from emprendulce.resenas where id = ?::uuid", id);
+        try {
+            // Lista con resumen
+            mvc.perform(get("/catalogo/panel/resenas").with(rosa)).andExpect(status().isOk())
+               .andExpect(jsonPath("$.total").isNumber()).andExpect(jsonPath("$.resenas[0].estrellas").isNumber());
+            // Responder: sin HTML, y se ve en lo público
+            mvc.perform(put("/catalogo/panel/resenas/" + id + "/respuesta").with(rosa).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"texto\":\"  ¡Gracias por <b>elegirnos</b>!  \"}"))
+               .andExpect(status().isOk()).andExpect(jsonPath("$.respuesta").value("¡Gracias por elegirnos!"))
+               .andExpect(jsonPath("$.respondidaEn").isNotEmpty());
+            mvc.perform(get("/pastelerias/dona-rosa")).andExpect(jsonPath("$.resenas[?(@.id=='" + id + "')].respuesta", contains("¡Gracias por elegirnos!")));
+            // Sin responder ya no la muestra
+            mvc.perform(get("/catalogo/panel/resenas?filtro=sin-responder").with(rosa))
+               .andExpect(jsonPath("$.resenas[?(@.id=='" + id + "')]", hasSize(0)));
+            // Otra pastelería no puede responderla; muy larga no pasa
+            mvc.perform(put("/catalogo/panel/resenas/" + id + "/respuesta").with(lila).contentType(MediaType.APPLICATION_JSON).content("{\"texto\":\"hola\"}"))
+               .andExpect(status().isNotFound());
+            mvc.perform(put("/catalogo/panel/resenas/" + id + "/respuesta").with(rosa).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"texto\":\"" + "a".repeat(601) + "\"}"))
+               .andExpect(status().isBadRequest());
+            // Quitarla
+            mvc.perform(delete("/catalogo/panel/resenas/" + id + "/respuesta").with(rosa))
+               .andExpect(status().isOk()).andExpect(jsonPath("$.respuesta").doesNotExist());
+        } finally {
+            db.update("update emprendulce.resenas set respuesta = ?, respondida_en = ? where id = ?::uuid", antes.get("respuesta"), antes.get("respondida_en"), id);
+        }
+    }
+
     @Test @Order(30)
     void direccionesSinIdYUbicacion() throws Exception {
         // El detalle se pide por los nombres cortos, sin id

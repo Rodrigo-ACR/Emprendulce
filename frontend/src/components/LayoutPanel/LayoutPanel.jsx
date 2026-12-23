@@ -12,6 +12,7 @@ const MENUS = {
       ['pedidos', 'Pedidos', 'reloj'],
       ['productos', 'Productos', 'tienda'],
       ['inventario', 'Inventario', 'caja'],
+      ['resenas', 'Reseñas', 'favorito'],
       ['tienda', 'Mi tienda', 'editar'],
     ],
     soloApp: ['Producción', 'Merma Cero', 'Ganancias'],

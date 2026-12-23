@@ -46,8 +46,9 @@ public final class Vistas {
 
     // avatar: el ícono que eligió quien escribió la reseña (un nombre de assets/svg/svg-avatares)
     // colores: los colores que le cambió a su avatar ({ "#ORIGINAL": "#NUEVO" }, solo #RRGGBB)
+    // respuesta: lo que contestó la pastelería (null si no ha respondido)
     public record Resena(String id, int estrellas, String texto, String autora, String fecha, String avatar,
-                         java.util.Map<String, String> colores) {}
+                         java.util.Map<String, String> colores, String respuesta) {}
 
     public record PerfilPasteleria(String nombre, String slug, String historia, String fotoChef, String fotoLocal,
                                    String tema, String direccion, String comuna, boolean verificada, double promedio,
