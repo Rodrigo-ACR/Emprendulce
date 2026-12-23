@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Las 15 plantillas de correo (resources/plantillas). Se cargan una vez al arrancar.
+ * Las plantillas de correo (18) (resources/plantillas). Se cargan una vez al arrancar.
  * Cada plantilla tiene variables {{nombre}}, {{codigo}}... que aquí se reemplazan por los datos reales.
  */
 @Component

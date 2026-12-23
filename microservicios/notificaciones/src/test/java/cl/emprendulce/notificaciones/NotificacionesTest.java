@@ -184,4 +184,26 @@ class NotificacionesTest {
         verify(bitacora).correo(eq("postulacion:P-00012"), eq("andrea@gmail.com"), eq("11-postulacion-aprobada"), eq("enviado"), anyString());
         verify(bitacora).correo(eq("postulacion:P-00013"), eq("camila@gmail.com"), eq("12-postulacion-rechazada"), eq("enviado"), anyString());
     }
+
+    @Test
+    void correosDeLosEstadosDelPedido() throws Exception {
+        PropiedadesCorreo p = props("");
+        Bitacora bitacora = mock(Bitacora.class);
+        Procesador pr = new Procesador(new Plantillas(p, JSON), new Brevo(RestClient.builder(), p), bitacora, p);
+        // Datos comunes de un pedido (como los manda Pedidos)
+        java.util.function.Function<String, Map<String, Object>> ev = tipo -> Map.ofEntries(Map.entry("tipo", tipo), Map.entry("pedido", "ED-777"),
+                Map.entry("tipo_entrega", "despacho"), Map.entry("entrega_programada", "2026-12-24T17:00:00Z"), Map.entry("total", 15990),
+                Map.entry("clienta_nombre", "Camila"), Map.entry("clienta_correo", "camila@gmail.com"), Map.entry("pasteleria", "Pastel Suggar"),
+                Map.entry("direccion", "Los Aromos 123, Puente Alto"), Map.entry("motivo", "Me quedé sin <b>frambuesas</b>"));
+        for (String t : new String[] {"PEDIDO_ACEPTADO", "PEDIDO_EN_CAMINO", "PEDIDO_ENTREGADO", "PEDIDO_RECHAZADO"}) pr.procesarPedido(ev.apply(t));
+        java.util.List<String> html;
+        try (var s = Files.list(carpeta)) {
+            html = s.map(x -> { try { return Files.readString(x); } catch (Exception e) { return ""; } }).toList();
+        }
+        assertThat(html).anyMatch(h -> h.contains("Tu pedido fue aceptado") && h.contains("/pedido/ED-777"));
+        assertThat(html).anyMatch(h -> h.contains("va en camino") && h.contains("Los Aromos 123"));
+        assertThat(html).anyMatch(h -> h.contains("/pedido/ED-777#opinar"));
+        // El motivo se ve como texto (escapado), con el total a devolver
+        assertThat(html).anyMatch(h -> h.contains("Me quedé sin &lt;b&gt;frambuesas&lt;/b&gt;") && h.contains("$15.990"));
+    }
 }

@@ -328,6 +328,16 @@ class CatalogoTest {
         }
     }
 
+    @Test @Order(23)
+    void avisosDelPanel() throws Exception {
+        mvc.perform(get("/catalogo/panel/avisos").with(token("fb-camila-003", true))).andExpect(status().isForbidden());
+        mvc.perform(get("/catalogo/panel/avisos").with(token("fb-rosa-002", true))).andExpect(status().isOk())
+           .andExpect(jsonPath("$.productos_sin_foto").isNumber())
+           .andExpect(jsonPath("$.resenas_sin_responder").isNumber())
+           .andExpect(jsonPath("$.pausada").value(false))
+           .andExpect(jsonPath("$.perfil_falta").isArray());
+    }
+
     @Test @Order(30)
     void direccionesSinIdYUbicacion() throws Exception {
         // El detalle se pide por los nombres cortos, sin id

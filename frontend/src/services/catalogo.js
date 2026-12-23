@@ -42,4 +42,6 @@ export const agregarDiaCerrado = (datos) => api('/catalogo/panel/tienda/cerrados
 export const misResenas = (filtro = 'todas', pagina = 0) => api(`/catalogo/panel/resenas?filtro=${encodeURIComponent(filtro)}&pagina=${pagina}`);
 export const responderResena = (id, texto) => api(`/catalogo/panel/resenas/${encodeURIComponent(id)}/respuesta`, { metodo: 'PUT', cuerpo: { texto } });
 export const quitarRespuesta = (id) => api(`/catalogo/panel/resenas/${encodeURIComponent(id)}/respuesta`, { metodo: 'DELETE' });
+// Avisos del panel: productos sin foto, reseñas sin responder, tienda pausada, perfil incompleto
+export const avisosPanel = () => api('/catalogo/panel/avisos');
 export const borrarDiaCerrado = (id) => api(`/catalogo/panel/tienda/cerrados/${encodeURIComponent(id)}`, { metodo: 'DELETE' });

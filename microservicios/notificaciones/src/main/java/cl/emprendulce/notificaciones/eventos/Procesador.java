@@ -120,7 +120,8 @@ public class Procesador {
     /**
      * Eventos de pedidos (tema pedidos.eventos, los publica el microservicio de Pedidos):
      * - PEDIDO_PAGADO: correo 05 (confirmación y boleta) a la clienta y 13 (pedido nuevo) a la pastelería.
-     * - PEDIDO_LISTO: correo 06 a la clienta.
+     * - PEDIDO_LISTO: correo 06 a la clienta (solo retiro).
+     * - PEDIDO_ACEPTADO (16), PEDIDO_EN_CAMINO (17), PEDIDO_ENTREGADO (08, para que opine) y PEDIDO_RECHAZADO (18, con el motivo).
      */
     @SuppressWarnings("unchecked")
     public void procesarPedido(Map<String, Object> ev) throws Exception {
@@ -169,6 +170,20 @@ public class Procesador {
                         "horario", "Lo pediste para el " + entrega,
                         "url_mapa", "https://www.google.com/maps/search/?api=1&query=" + java.net.URLEncoder.encode(dir, java.nio.charset.StandardCharsets.UTF_8)));
             }
+            case "PEDIDO_ACEPTADO" -> correo(texto(ev, "clienta_correo"), texto(ev, "clienta_nombre"), quien, "16", "16-pedido-aceptado", Map.of(
+                    "pedido", codigo, "pasteleria", texto(ev, "pasteleria"),
+                    "entrega", (despacho ? "Despacho el " : "Retiro el ") + entrega,
+                    "url_seguimiento", p.urlWeb() + "/pedido/" + codigo));
+            case "PEDIDO_EN_CAMINO" -> correo(texto(ev, "clienta_correo"), texto(ev, "clienta_nombre"), quien, "17", "17-pedido-en-camino", Map.of(
+                    "pedido", codigo, "pasteleria", texto(ev, "pasteleria"), "direccion", texto(ev, "direccion"), "entrega", entrega,
+                    "url_seguimiento", p.urlWeb() + "/pedido/" + codigo));
+            // Entregado: el correo 08 invita a opinar (el enlace abre el seguimiento, donde está el formulario)
+            case "PEDIDO_ENTREGADO" -> correo(texto(ev, "clienta_correo"), texto(ev, "clienta_nombre"), quien, "08", "08-que-tal-estuvo", Map.of(
+                    "pasteleria", texto(ev, "pasteleria"), "url_resena", p.urlWeb() + "/pedido/" + codigo + "#opinar"));
+            case "PEDIDO_RECHAZADO" -> correo(texto(ev, "clienta_correo"), texto(ev, "clienta_nombre"), quien, "18", "18-pedido-rechazado", Map.of(
+                    "pedido", codigo, "pasteleria", texto(ev, "pasteleria"),
+                    "motivo", texto(ev, "motivo").isBlank() ? "No indicó un motivo" : texto(ev, "motivo"),
+                    "total", pesos(numero(ev.get("total")))));
             default -> log.info("Evento de pedido {} sin correo", tipo);
         }
     }

@@ -140,7 +140,7 @@
   {
     "archivo": "08 Que tal estuvo.html",
     "para": "Clienta",
-    "asunto": "¿Qué tal estuvo tu torta tres leches?",
+    "asunto": "¿Qué tal estuvo tu pedido de {{pasteleria}}?",
     "previa": "Cuéntanos en un toque y ayuda a otras clientas.",
     "variables": [
       "nombre",
@@ -276,6 +276,61 @@
       "url_facebook",
       "url_instagram",
       "url_proteger",
+      "url_tiktok",
+      "url_whatsapp"
+    ]
+  },
+  {
+    "archivo": "16 Pedido aceptado.html",
+    "para": "Clienta",
+    "asunto": "¡{{pasteleria}} aceptó tu pedido #{{pedido}}!",
+    "previa": "Ya está en sus manos: te avisamos cuando esté listo.",
+    "variables": [
+      "entrega",
+      "nombre",
+      "pasteleria",
+      "pedido",
+      "url",
+      "url_facebook",
+      "url_instagram",
+      "url_seguimiento",
+      "url_tiktok",
+      "url_whatsapp"
+    ]
+  },
+  {
+    "archivo": "17 Pedido en camino.html",
+    "para": "Clienta",
+    "asunto": "Tu pedido #{{pedido}} va en camino",
+    "previa": "{{pasteleria}} ya lo despachó.",
+    "variables": [
+      "direccion",
+      "entrega",
+      "nombre",
+      "pasteleria",
+      "pedido",
+      "url",
+      "url_facebook",
+      "url_instagram",
+      "url_seguimiento",
+      "url_tiktok",
+      "url_whatsapp"
+    ]
+  },
+  {
+    "archivo": "18 Pedido rechazado.html",
+    "para": "Clienta",
+    "asunto": "{{pasteleria}} no pudo tomar tu pedido #{{pedido}}",
+    "previa": "Te devolvemos el total a tu medio de pago.",
+    "variables": [
+      "motivo",
+      "nombre",
+      "pasteleria",
+      "pedido",
+      "total",
+      "url",
+      "url_facebook",
+      "url_instagram",
       "url_tiktok",
       "url_whatsapp"
     ]

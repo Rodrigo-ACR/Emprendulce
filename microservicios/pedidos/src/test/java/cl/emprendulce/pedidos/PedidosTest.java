@@ -74,6 +74,7 @@ class PedidosTest {
     @AfterAll
     static void limpiar(@Autowired JdbcTemplate d) {
         String ids = "(select id from emprendulce.pedidos where nota = 'prueba automatica')";
+        d.update("delete from emprendulce.resenas where pedido_id in " + ids);   // la opinión de prueba
         d.update("delete from emprendulce.pagos where pedido_id in " + ids);
         d.update("delete from emprendulce.pedido_estados where pedido_id in " + ids);
         d.update("delete from emprendulce.pedido_items where pedido_id in " + ids);
@@ -173,7 +174,11 @@ class PedidosTest {
         for (String e : new String[] {"aceptado", "preparando", "listo", "en_camino", "entregado"}) {
             mvc.perform(patch(ruta).with(rosa()).contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"" + e + "\"}")).andExpect(status().isNoContent());
         }
-        verify(kafka).send(eq("pedidos.eventos"), eq(codigo), org.mockito.ArgumentMatchers.contains("PEDIDO_LISTO"));
+        // Correos: aceptado, en camino y entregado (con despacho, "listo" no manda correo; "preparando" tampoco)
+        for (String ev : new String[] {"PEDIDO_ACEPTADO", "PEDIDO_EN_CAMINO", "PEDIDO_ENTREGADO"}) {
+            verify(kafka).send(eq("pedidos.eventos"), eq(codigo), org.mockito.ArgumentMatchers.contains(ev));
+        }
+        verify(kafka, org.mockito.Mockito.never()).send(eq("pedidos.eventos"), eq(codigo), org.mockito.ArgumentMatchers.contains("PEDIDO_LISTO"));
         // Otra pastelería no lo ve ni lo mueve
         mvc.perform(get("/pedidos/" + codigo).with(como("fb-lila-005"))).andExpect(status().isNotFound());
         mvc.perform(patch(ruta).with(como("fb-lila-005")).contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"entregado\"}")).andExpect(status().isNotFound());
@@ -184,6 +189,21 @@ class PedidosTest {
            .andExpect(jsonPath("$.boleta").isNumber())
            .andExpect(jsonPath("$.items[*].texto", hasItem("Feliz cumple \"Tomi\"")));
         mvc.perform(get("/pedidos/mios").with(camila())).andExpect(jsonPath("$[0].codigo").value(codigo));
+
+        // La clienta opina (una vez); la pastelería no puede opinar de un pedido ajeno
+        mvc.perform(get("/pedidos/" + codigo).with(camila())).andExpect(jsonPath("$.puede_opinar").value(true));
+        mvc.perform(post("/pedidos/" + codigo + "/resena").with(como("fb-lila-005")).contentType(MediaType.APPLICATION_JSON).content("{\"estrellas\":1}"))
+           .andExpect(status().isNotFound());
+        mvc.perform(post("/pedidos/" + codigo + "/resena").with(camila()).contentType(MediaType.APPLICATION_JSON).content("{\"estrellas\":7}"))
+           .andExpect(status().isBadRequest());
+        mvc.perform(post("/pedidos/" + codigo + "/resena").with(camila()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"estrellas\":5,\"texto\":\"Riquísima <script>x</script>\"}"))
+           .andExpect(status().isCreated());
+        mvc.perform(post("/pedidos/" + codigo + "/resena").with(camila()).contentType(MediaType.APPLICATION_JSON).content("{\"estrellas\":4}"))
+           .andExpect(status().isConflict());
+        mvc.perform(get("/pedidos/" + codigo).with(camila()))
+           .andExpect(jsonPath("$.puede_opinar").value(false)).andExpect(jsonPath("$.resena.estrellas").value(5))
+           .andExpect(jsonPath("$.resena.texto").value("Riquísima x"));
     }
 
     /** Crea un pedido de retiro y lo deja pagado (para las pruebas siguientes). */
@@ -199,7 +219,11 @@ class PedidosTest {
     @Test @Order(6)
     void rechazarDevuelveLaPlataYRetiroNoSeDespacha() throws Exception {
         String c = pedidoPagado();
-        mvc.perform(patch("/pedidos/panel/" + c + "/estado").with(rosa()).contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"cancelado\"}")).andExpect(status().isNoContent());
+        mvc.perform(patch("/pedidos/panel/" + c + "/estado").with(rosa()).contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"cancelado\"}")).andExpect(status().isBadRequest());
+        mvc.perform(patch("/pedidos/panel/" + c + "/estado").with(rosa()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"estado\":\"cancelado\",\"motivo\":\"Me quedé sin frambuesas\"}")).andExpect(status().isNoContent());
+        mvc.perform(get("/pedidos/" + c).with(camila())).andExpect(jsonPath("$.motivo_rechazo").value("Me quedé sin frambuesas"));
+        verify(kafka).send(eq("pedidos.eventos"), eq(c), org.mockito.ArgumentMatchers.contains("PEDIDO_RECHAZADO"));
         assertThat(db.queryForObject("select estado::text from emprendulce.pagos where pedido_id = (select id from emprendulce.pedidos where codigo = ?) and estado <> 'rechazado'", String.class, c))
             .isEqualTo("reembolsado");
         String c2 = pedidoPagado();
@@ -321,7 +345,8 @@ class PedidosTest {
         // Transbank falla al devolver la plata
         org.mockito.Mockito.doThrow(new RuntimeException("503 Service Unavailable")).when(webpay)
             .reembolsar(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyInt());
-        mvc.perform(patch("/pedidos/panel/" + c + "/estado").with(rosa()).contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"cancelado\"}"))
+        mvc.perform(patch("/pedidos/panel/" + c + "/estado").with(rosa()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"estado\":\"cancelado\",\"motivo\":\"No alcanzo a prepararlo\"}"))
            .andExpect(status().isNoContent());
         var pago = db.queryForMap("select estado::text estado, intentos, ultimo_error from emprendulce.pagos where estado <> 'rechazado' and pedido_id = (select id from emprendulce.pedidos where codigo = ?)", c);
         assertThat(pago.get("estado")).isEqualTo("reembolso_pendiente");
@@ -402,5 +427,18 @@ class PedidosTest {
             db.update("delete from emprendulce.dias_cerrados where pasteleria_id = ?::uuid", rosa);
             db.update("update emprendulce.pastelerias set pausada = false where id = ?::uuid", rosa);
         }
+    }
+
+    @Test @Order(91)
+    void resumenDelPanel() throws Exception {
+        mvc.perform(get("/pedidos/panel/resumen").with(camila())).andExpect(status().isForbidden());
+        mvc.perform(get("/pedidos/panel/resumen").with(rosa())).andExpect(status().isOk())
+           .andExpect(jsonPath("$.dias", hasSize(7)))
+           .andExpect(jsonPath("$.ahora.por_aceptar").isNumber())
+           .andExpect(jsonPath("$.masPedidos").isArray())
+           .andExpect(jsonPath("$.proximas").isArray())
+           // Sin montos: las ganancias están solo en la app
+           .andExpect(jsonPath("$..total").doesNotExist())
+           .andExpect(jsonPath("$..ganancia").doesNotExist());
     }
 }

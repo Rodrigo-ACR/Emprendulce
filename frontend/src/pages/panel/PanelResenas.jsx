@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useOutletContext } from 'react-router-dom';
 import styled from 'styled-components';
 import Boton from '../../components/Boton/Boton.jsx';
 import Cargando from '../../components/Cargando/Cargando.jsx';
@@ -114,6 +115,7 @@ function Resena({ r, alCambiar }) {
 }
 
 export default function PanelResenas() {
+  const panel = useOutletContext();   // para actualizar el globito del menú al responder
   const [filtro, setFiltro] = useState('todas');
   const [datos, setDatos] = useState(null);
   const [pagina, setPagina] = useState(0);
@@ -147,6 +149,7 @@ export default function PanelResenas() {
       ? datos.resenas.filter((x) => x.id !== nueva.id)
       : datos.resenas.map((x) => (x.id === nueva.id ? nueva : x));
     setDatos({ ...datos, sinResponder: Math.max(0, datos.sinResponder - delta), resenas: lista });
+    panel?.recargar?.();
   };
 
   return (
