@@ -5,8 +5,10 @@ import Boton from '../../components/Boton/Boton.jsx';
 import Icono from '../../components/Icono/Icono.jsx';
 import Cargando from '../../components/Cargando/Cargando.jsx';
 import SubirFoto from '../../components/SubirFoto/SubirFoto.jsx';
+import FotosProducto from '../../components/FotosProducto/FotosProducto.jsx';
 import { categorias, alergenos, leerMiProducto, crearProducto, editarProducto } from '../../services/catalogo.js';
-import { subirFotoProducto, quitarFotoProducto } from '../../services/archivos.js';
+import { subirFotoProducto, quitarFotoProducto, galeriaProducto, agregarFotoProducto, borrarFotoGaleria,
+  ordenarFotosGaleria, fotoGaleriaAPrincipal } from '../../services/archivos.js';
 
 const Formulario = styled.form`
   display: grid;
@@ -48,13 +50,19 @@ export default function ProductoFormulario() {
   const [error, setError] = useState(lugar.state?.error || '');
   const [fotoNueva, setFotoNueva] = useState(null);   // en un producto nuevo, la foto espera hasta que se guarde
   const [avisoFoto, setAvisoFoto] = useState('');
+  // Fotos de más (hasta 4). Al editar vienen del servidor: [{ clave: id, url }].
+  // En un producto nuevo esperan aquí hasta guardarlo: [{ clave, url (vista previa local), webp }].
+  const [fotos, setFotos] = useState([]);
+  const [vistaNueva, setVistaNueva] = useState('');      // vista previa de la principal en un producto nuevo
+  const [subiendo, setSubiendo] = useState(false);
 
   // Al abrir: trae categorías y alérgenos; si es edición, también el producto
   useEffect(() => {
-    Promise.all([categorias(), alergenos(), editando ? leerMiProducto(id) : null])
-      .then(([c, a, p]) => {
+    Promise.all([categorias(), alergenos(), editando ? leerMiProducto(id) : null, editando ? galeriaProducto(id) : null])
+      .then(([c, a, p, g]) => {
         setCats(c); setAlers(a);
         if (p) setF({ ...p, descripcion: p.descripcion || '', tamanos: p.tamanos.map((t) => ({ ...t, porciones: t.porciones ?? '' })) });
+        if (g) setFotos(g.fotos.map((x) => ({ clave: x.id, url: x.foto })));
       })
       .catch((e) => setError(e.message))
       .finally(() => setCargando(false));
@@ -91,9 +99,11 @@ export default function ProductoFormulario() {
       } else {
         const creado = await crearProducto(datos);
         // Esta parte sube la foto elegida, ahora que el producto ya existe y tiene id
-        if (fotoNueva) {
+        if (fotoNueva || fotos.length) {
           try {
-            await subirFotoProducto(creado.id, fotoNueva);
+            if (fotoNueva) await subirFotoProducto(creado.id, fotoNueva);
+            // Y después las fotos de más, en su orden
+            for (const x of fotos) await agregarFotoProducto(creado.id, x.webp);
           } catch (err) {
             // El producto quedó guardado: se abre en edición para que intente subir la foto de nuevo
             ir(`/panel/productos/${creado.id}`, { replace: true, state: { error: `El producto se guardó, pero la foto no se pudo subir: ${err.message}` } });
@@ -112,16 +122,60 @@ export default function ProductoFormulario() {
   // Foto: al editar se sube al tiro; en un producto nuevo se guarda para subirla al crear
   const elegirFoto = async (webp) => {
     setAvisoFoto('');
-    if (!editando) { setFotoNueva(webp); return; }
-    await subirFotoProducto(id, webp);
+    if (!editando) { setFotoNueva(webp); setVistaNueva(URL.createObjectURL(webp)); return; }
+    const r = await subirFotoProducto(id, webp);
+    setF((antes) => ({ ...antes, foto: r.foto }));
     setAvisoFoto('Foto guardada.');
   };
   const quitarFoto = async () => {
     setAvisoFoto('');
-    if (!editando) { setFotoNueva(null); return; }
+    if (!editando) { setFotoNueva(null); setVistaNueva(''); return; }
     await quitarFotoProducto(id);
-    setAvisoFoto('Foto quitada. Se mostrará el dibujo de la categoría.');
+    // Si tenía fotos de más, el servidor deja la primera como principal: se vuelve a pedir la galería
+    const g = await galeriaProducto(id);
+    aplicarGaleria(g);
+    setAvisoFoto(g.principal ? 'Foto quitada. La primera de tus fotos pasó a ser la principal.' : 'Foto quitada. Se mostrará el dibujo de la categoría.');
   };
+
+  // ----- Fotos de más -----
+  // Al editar: cada acción va al servidor, que devuelve la galería al día (principal y fotos)
+  const aplicarGaleria = (g) => {
+    setF((antes) => ({ ...antes, foto: g.principal || null }));
+    setFotos(g.fotos.map((x) => ({ clave: x.id, url: x.foto })));
+  };
+  // Hace la acción con el indicador de "subiendo" encendido
+  const conIndicador = async (accion) => {
+    setSubiendo(true); setAvisoFoto('');
+    try { await accion(); } finally { setSubiendo(false); }
+  };
+  const agregarFoto = (webp) => conIndicador(async () => {
+    if (editando) { aplicarGaleria(await agregarFotoProducto(id, webp)); return; }
+    // Producto nuevo: si todavía no hay principal, esta pasa a ser la principal (igual que en el servidor)
+    if (!fotoNueva) { setFotoNueva(webp); setVistaNueva(URL.createObjectURL(webp)); return; }
+    setFotos((l) => [...l, { clave: crypto.randomUUID(), url: URL.createObjectURL(webp), webp }]);
+  });
+  const borrarFoto = (x) => conIndicador(async () => {
+    if (editando) { aplicarGaleria(await borrarFotoGaleria(id, x.clave)); return; }
+    URL.revokeObjectURL(x.url);
+    setFotos((l) => l.filter((y) => y.clave !== x.clave));
+  });
+  const moverFoto = (i, dir) => conIndicador(async () => {
+    const nueva = [...fotos];
+    [nueva[i], nueva[i + dir]] = [nueva[i + dir], nueva[i]];
+    if (editando) { aplicarGaleria(await ordenarFotosGaleria(id, nueva.map((x) => x.clave))); return; }
+    setFotos(nueva);
+  });
+  const hacerPrincipal = (x) => conIndicador(async () => {
+    if (editando) { aplicarGaleria(await fotoGaleriaAPrincipal(id, x.clave)); return; }
+    // Producto nuevo: cambia de lugar con la principal (si había)
+    const anterior = fotoNueva;
+    setFotoNueva(x.webp);
+    setVistaNueva(URL.createObjectURL(x.webp));
+    URL.revokeObjectURL(x.url);
+    setFotos((l) => (anterior
+      ? l.map((y) => (y.clave === x.clave ? { clave: crypto.randomUUID(), url: URL.createObjectURL(anterior), webp: anterior } : y))
+      : l.filter((y) => y.clave !== x.clave)));
+  });
   const iconoCategoria = cats.find((c) => c.id === Number(f.categoriaId))?.icono;
 
   if (cargando) return <Cargando />;
@@ -154,11 +208,20 @@ export default function ProductoFormulario() {
         </label>
       </div>
 
-      {/* Foto del producto (sin foto, se ve el dibujo de la categoría) */}
+      {/* Foto principal: la de las tarjetas y la primera de la galería (sin foto, se ve el dibujo de la categoría) */}
       <div className="caja">
-        <h2>Foto</h2>
-        <SubirFoto actual={f.foto} icono={{ carpeta: 'svg-categorias', nombre: iconoCategoria }} alElegir={elegirFoto} alQuitar={quitarFoto} texto="Foto del producto" />
+        <h2>Foto principal</h2>
+        <SubirFoto actual={editando ? f.foto : vistaNueva} icono={{ carpeta: 'svg-categorias', nombre: iconoCategoria }}
+          alElegir={elegirFoto} alQuitar={quitarFoto} texto="Foto principal" />
         {avisoFoto && <p role="status" style={{ margin: 0 }}>{avisoFoto}</p>}
+      </div>
+
+      {/* Fotos: hasta 4 más, que se ven en la galería del producto */}
+      <div className="caja">
+        <h2>Fotos</h2>
+        <FotosProducto fotos={fotos} maximo={4} ocupado={subiendo}
+          alAgregar={agregarFoto} alBorrar={borrarFoto} alMover={moverFoto} alPrincipal={hacerPrincipal}
+          nota={editando ? undefined : 'Hasta 4 fotos más. Se suben al publicar el producto.'} />
       </div>
       <div className="caja">
         <h2>Tamaños y precios</h2>

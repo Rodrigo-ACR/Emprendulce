@@ -3,6 +3,9 @@ spring:
     url: jdbc:postgresql://localhost:5432/ed
     username: emprendulce
     password: prueba
+  kafka:
+    listener:
+      auto-startup: false   # en las pruebas el consumidor se llama directo, sin Kafka
   data:
     redis:
       port: 6380
@@ -14,5 +17,8 @@ spring:
           issuer-uri: https://securetoken.google.com/proyecto-prueba
           audiences: proyecto-prueba
 emprendulce:
+  cifrado:   # claves de prueba (solo para las pruebas)
+    clave: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+    clave-huellas: ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=
   dos-pasos:
     secreto: secreto-de-prueba-con-mas-de-32-caracteres

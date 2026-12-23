@@ -7,9 +7,20 @@ import Verificado from '../Verificado/Verificado.jsx';
 import Chip from '../Chip/Chip.jsx';
 import { pesos } from '../../utils/formato.js';
 import { enlaceProducto } from '../../utils/enlaces.js';
+import BotonFavorito from '../BotonFavorito/BotonFavorito.jsx';
+
+// Caja de la tarjeta: el corazón va encima, afuera del enlace (un botón no puede ir dentro de un enlace)
+const Caja = styled.div`
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  .corazon { position: absolute; top: 8px; right: 8px; z-index: 1; }
+  > a { flex: 1; }
+`;
 
 // Tarjeta de un producto en la portada, el buscador y el perfil.
 const Tarjeta = styled(Link)`
+  container-type: inline-size;   /* así la tarjeta se acomoda según SU ancho (angosta en la grilla de 2 del celular) */
   display: flex;
   flex-direction: column;
   background: var(--color-blanco);
@@ -36,10 +47,22 @@ const Cuerpo = styled.div`
   .pie { display: flex; justify-content: space-between; align-items: end; margin-top: 4px; }
   .precio { font-family: var(--fuente-botones); font-weight: 700; font-size: var(--tam-l); }
   .desde { font-size: var(--tam-xs); color: var(--color-texto-suave); display: block; }
+
+  /* Tarjeta angosta (2 por fila en celular): letras un poco más chicas y el precio debajo de las estrellas */
+  @container (max-width: 200px) {
+    > div:last-child { padding: var(--esp-2) var(--esp-3) var(--esp-3); }   /* el cuerpo de la tarjeta */
+    h3 { font-size: var(--tam-s); line-height: 1.25; }
+    .pa { font-size: var(--tam-xs); }
+    .pie { flex-direction: column; align-items: flex-start; gap: 2px; }
+    .pie > div { text-align: left !important; }
+    .precio { font-size: var(--tam-m); }
+  }
 `;
 
 export default function TarjetaProducto({ p }) {
   return (
+    <Caja>
+    <BotonFavorito id={p.id} nombre={p.nombre} tam={18} className="corazon" />
     <Tarjeta to={enlaceProducto(p)}>
       <Foto>
         {/* Si no tiene foto todavía, se muestra el dibujo de su categoría */}
@@ -65,5 +88,6 @@ export default function TarjetaProducto({ p }) {
         </div>
       </Cuerpo>
     </Tarjeta>
+    </Caja>
   );
 }

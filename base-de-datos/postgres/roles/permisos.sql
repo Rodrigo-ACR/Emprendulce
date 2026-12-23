@@ -54,6 +54,7 @@ REVOKE ALL ON FUNCTION tg_auditar(), tg_recalcular_estrellas() FROM PUBLIC;
 
 -- ---------- 4. Usuarios: cuentas y dispositivos de confianza ----------
 GRANT SELECT, INSERT, UPDATE ON usuarios TO ed_usuarios;
+GRANT SELECT, INSERT, UPDATE ON direcciones TO ed_usuarios;   -- "Mis datos": sus direcciones (borrar = esconder)
 GRANT SELECT, INSERT, UPDATE, DELETE ON sesiones_dispositivo, codigos_respaldo TO ed_usuarios;
 GRANT USAGE ON SEQUENCE codigos_respaldo_id_seq TO ed_usuarios;
 
@@ -80,9 +81,9 @@ GRANT SELECT ON usuarios, productos, pastelerias, postulaciones TO ed_archivos;
 GRANT UPDATE (foto, actualizado_en) ON productos TO ed_archivos;
 GRANT UPDATE (foto_chef, foto_local, actualizado_en) ON pastelerias TO ed_archivos;
 
--- ---------- 8. Postulaciones: postular y aprobar (crea la pastelería y cambia el rol) ----------
+-- ---------- 8. Postulaciones: postular y aprobar (crea la pastelería) ----------
+-- El rol ya no lo cambia Postulaciones: lo cambia Usuarios al recibir el evento POSTULACION_APROBADA
 GRANT SELECT ON usuarios TO ed_postulaciones;
-GRANT UPDATE (rol, actualizado_en) ON usuarios TO ed_postulaciones;
 GRANT SELECT, INSERT, UPDATE ON postulaciones TO ed_postulaciones;
 GRANT SELECT, INSERT ON pastelerias TO ed_postulaciones;
 GRANT USAGE ON SEQUENCE postulaciones_numero_seq TO ed_postulaciones;
@@ -98,3 +99,36 @@ GRANT SELECT ON usuarios, pastelerias, productos, tamanos_producto, categorias, 
 GRANT SELECT, INSERT, UPDATE, DELETE ON miga_documentos TO ed_miga;
 GRANT UPDATE (embedding) ON productos TO ed_miga;
 GRANT EXECUTE ON FUNCTION miga_buscar(VECTOR, UUID, INT) TO ed_miga;
+
+-- ---------- Tablas y columnas de archivos posteriores (21 en adelante) ----------
+-- En una instalación nueva este archivo corre antes que ellos (lo llama el archivo 12), así que aquí solo se
+-- dan si ya existen; cada archivo nuevo además da sus propios permisos al crearse.
+DO $$
+BEGIN
+    IF to_regclass('emprendulce.producto_fotos') IS NOT NULL THEN
+        GRANT SELECT ON producto_fotos TO ed_catalogo;                          -- galería de cada producto (archivo 21)
+        GRANT SELECT, INSERT, UPDATE, DELETE ON producto_fotos TO ed_archivos;  -- las fotos de más de cada producto
+    END IF;
+    IF to_regclass('emprendulce.dias_cerrados') IS NOT NULL THEN            -- archivo 23
+        GRANT UPDATE (instagram, whatsapp, pausada, mensaje_pausa) ON pastelerias TO ed_catalogo;
+        GRANT SELECT, INSERT, DELETE ON dias_cerrados TO ed_catalogo;
+        GRANT SELECT ON dias_cerrados TO ed_pedidos;    -- no acepta pedidos los días cerrados
+        GRANT SELECT ON dias_cerrados TO ed_miga;
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+               WHERE table_schema = 'emprendulce' AND table_name = 'resenas' AND column_name = 'respondida_en') THEN   -- archivo 24
+        GRANT UPDATE (respuesta, respondida_en) ON resenas TO ed_catalogo;   -- la pastelería responde sus reseñas
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+               WHERE table_schema = 'emprendulce' AND table_name = 'pedidos' AND column_name = 'motivo_rechazo') THEN    -- archivo 26
+        GRANT INSERT ON resenas TO ed_pedidos;   -- la clienta opina de su pedido entregado
+    END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+               WHERE table_schema = 'emprendulce' AND table_name = 'pastelerias' AND column_name = 'rut_huella') THEN      -- archivo 27
+        GRANT UPDATE (rut, rut_huella) ON pastelerias TO ed_postulaciones;   -- cifra el RUT de las pastelerías antiguas
+    END IF;
+    IF to_regclass('emprendulce.sitio_ajustes') IS NOT NULL THEN                                                     -- archivo 28
+        GRANT INSERT, DELETE ON favoritos TO ed_catalogo;
+        GRANT SELECT, INSERT, UPDATE ON sitio_ajustes TO ed_archivos;
+    END IF;
+END $$;

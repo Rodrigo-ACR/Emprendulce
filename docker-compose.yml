@@ -92,6 +92,9 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/emprendulce
       DB_USUARIO: ed_usuarios          # su propio usuario, con permisos mínimos
       DB_CLAVE: ${PG_CLAVE_USUARIOS}
+      # Claves para cifrar RUT, teléfono y direcciones (las crea infraestructura/claves/claves-cifrado.ps1)
+      CLAVE_DATOS: ${CLAVE_DATOS:?Falta CLAVE_DATOS en el .env. Corre infraestructura/claves/claves-cifrado.ps1}
+      CLAVE_HUELLAS: ${CLAVE_HUELLAS:?Falta CLAVE_HUELLAS en el .env. Corre infraestructura/claves/claves-cifrado.ps1}
       REDIS_HOST: redis
       REDIS_CLAVE: ${REDIS_CLAVE}
       KAFKA: kafka:29092
@@ -181,6 +184,9 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/emprendulce
       DB_USUARIO: ed_postulaciones          # su propio usuario, con permisos mínimos
       DB_CLAVE: ${PG_CLAVE_POSTULACIONES}
+      # Claves para cifrar RUT, teléfono y direcciones (las crea infraestructura/claves/claves-cifrado.ps1)
+      CLAVE_DATOS: ${CLAVE_DATOS:?Falta CLAVE_DATOS en el .env. Corre infraestructura/claves/claves-cifrado.ps1}
+      CLAVE_HUELLAS: ${CLAVE_HUELLAS:?Falta CLAVE_HUELLAS en el .env. Corre infraestructura/claves/claves-cifrado.ps1}
       REDIS_HOST: redis
       REDIS_CLAVE: ${REDIS_CLAVE}
       KAFKA: kafka:29092
@@ -232,9 +238,15 @@ services:
       REDIS_CLAVE: ${REDIS_CLAVE}
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID}
       CARPETA_ARCHIVOS: /datos
+      # Supabase Storage (opcional): si están en el .env, las fotos y documentos van a la nube
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_CLAVE_SECRETA: ${SUPABASE_CLAVE_SECRETA:-}
+      SUPABASE_BUCKET_FOTOS: ${SUPABASE_BUCKET_FOTOS:-fotos}
+      SUPABASE_BUCKET_PRIVADO: ${SUPABASE_BUCKET_PRIVADO:-postulaciones}
+      SUBIR_A_SUPABASE: ${SUBIR_A_SUPABASE:-no}
       TZ: America/Santiago
     volumes:
-      # Las fotos quedan en tu PC, en 3.Proyecto\archivos (productos\, pastelerias\ y postulaciones\)
+      # Las fotos quedan en tu PC (o en Supabase si está configurado), en 3.Proyecto\archivos (productos\, pastelerias\ y postulaciones\)
       - ./archivos:/datos
     depends_on:
       postgres: { condition: service_healthy }
@@ -247,6 +259,9 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/emprendulce
       DB_USUARIO: ed_pedidos          # su propio usuario, con permisos mínimos
       DB_CLAVE: ${PG_CLAVE_PEDIDOS}
+      # Claves para cifrar RUT, teléfono y direcciones (las crea infraestructura/claves/claves-cifrado.ps1)
+      CLAVE_DATOS: ${CLAVE_DATOS:?Falta CLAVE_DATOS en el .env. Corre infraestructura/claves/claves-cifrado.ps1}
+      CLAVE_HUELLAS: ${CLAVE_HUELLAS:?Falta CLAVE_HUELLAS en el .env. Corre infraestructura/claves/claves-cifrado.ps1}
       REDIS_HOST: redis
       REDIS_CLAVE: ${REDIS_CLAVE}
       KAFKA: kafka:29092

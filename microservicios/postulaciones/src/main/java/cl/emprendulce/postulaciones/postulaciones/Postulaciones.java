@@ -1,12 +1,12 @@
 package cl.emprendulce.postulaciones.postulaciones;
 
+import cl.emprendulce.postulaciones.comun.Cifrado;
 import cl.emprendulce.postulaciones.comun.ErrorNegocio;
 import cl.emprendulce.postulaciones.comun.Persona;
 import cl.emprendulce.postulaciones.comun.Rut;
 import java.text.Normalizer;
 import java.util.*;
 import java.util.regex.Pattern;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -28,13 +28,14 @@ public class Postulaciones {
     private final NamedParameterJdbcTemplate db;
     private final Geocodificador geo;
     private final JsonMapper json;
-    private final StringRedisTemplate redis;
+    private final cl.emprendulce.postulaciones.comun.Cifrado cifrado;   // RUT y teléfono van cifrados
 
-    public Postulaciones(NamedParameterJdbcTemplate db, Geocodificador geo, JsonMapper json, StringRedisTemplate redis) {
+    public Postulaciones(NamedParameterJdbcTemplate db, Geocodificador geo, JsonMapper json,
+                         cl.emprendulce.postulaciones.comun.Cifrado cifrado) {
+        this.cifrado = cifrado;
         this.db = db;
         this.geo = geo;
         this.json = json;
-        this.redis = redis;
     }
 
     /** Lo que se necesita para mandar el correo después de cada paso. */
@@ -60,7 +61,9 @@ public class Postulaciones {
         // 2. RUT
         if (!Rut.valido(f.rut())) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "El RUT no es válido. Revisa el número y el dígito verificador.");
         String rut = Rut.limpiar(f.rut());
-        Integer usado = db.queryForObject("select count(*) from emprendulce.pastelerias where upper(rut) = :r", Map.of("r", rut), Integer.class);
+        // El RUT está cifrado en la base: se compara su huella
+        String huella = cifrado.huella(rut);
+        Integer usado = db.queryForObject("select count(*) from emprendulce.pastelerias where rut_huella = :h", Map.of("h", huella), Integer.class);
         if (usado != null && usado > 0) throw new ErrorNegocio(HttpStatus.CONFLICT, "Ese RUT ya tiene una pastelería en Emprendulce.");
 
         // 3. Archivos: solo rutas de su propia carpeta, con nombre al azar y la extensión que corresponde
@@ -73,13 +76,13 @@ public class Postulaciones {
 
         // 4. Guardar
         var fila = db.queryForMap("""
-                insert into emprendulce.postulaciones (usuario_id, nombre_pasteleria, rut, comuna, descripcion, resolucion_sanitaria,
+                insert into emprendulce.postulaciones (usuario_id, nombre_pasteleria, rut, rut_huella, comuna, descripcion, resolucion_sanitaria,
                                                        telefono, direccion, fotos, foto_local)
-                values (:u, :nombre, :rut, :comuna, :desc, :res, :tel, :dir, cast(:fotos as jsonb), :local)
+                values (:u, :nombre, :rut, :huella, :comuna, :desc, :res, :tel, :dir, cast(:fotos as jsonb), :local)
                 returning id, numero""",
-                new MapSqlParameterSource("u", p.id()).addValue("nombre", f.nombrePasteleria().strip()).addValue("rut", rut)
+                new MapSqlParameterSource("u", p.id()).addValue("nombre", f.nombrePasteleria().strip()).addValue("rut", cifrado.cifrar(rut)).addValue("huella", huella)
                         .addValue("comuna", f.comuna().strip()).addValue("desc", f.descripcionLimpia()).addValue("res", f.resolucion())
-                        .addValue("tel", f.telefonoLimpio()).addValue("dir", f.direccion().strip())
+                        .addValue("tel", cifrado.cifrar(f.telefonoLimpio())).addValue("dir", f.direccion().strip())
                         .addValue("fotos", json.writeValueAsString(fotos))
                         .addValue("local", f.fotoLocal() == null || f.fotoLocal().isBlank() ? null : f.fotoLocal()));
         String numero = numero(fila.get("numero"));
@@ -117,6 +120,8 @@ public class Postulaciones {
         for (Map<String, Object> f : filas) {
             Map<String, Object> m = new LinkedHashMap<>(f);
             m.put("numero", numero(f.get("numero")));
+            m.put("rut", cifrado.descifrar((String) f.get("rut")));            // el admin los ve descifrados
+            m.put("telefono", cifrado.descifrar((String) f.get("telefono")));
             m.put("fotos", json.readValue((String) f.get("fotos"), List.class));
             salida.add(m);
         }
@@ -133,7 +138,7 @@ public class Postulaciones {
     public Aviso decidir(Persona admin, UUID id, Formularios.Decision d) {
         soloAdmin(admin);
         var filas = db.queryForList("""
-                select po.id, po.numero, po.usuario_id, po.nombre_pasteleria, po.rut, po.comuna, po.direccion, po.descripcion,
+                select po.id, po.numero, po.usuario_id, po.nombre_pasteleria, po.rut, po.rut_huella, po.comuna, po.direccion, po.descripcion,
                        po.estado::text estado, u.nombre, u.correo::text correo
                 from emprendulce.postulaciones po join emprendulce.usuarios u on u.id = po.usuario_id
                 where po.id = :id for update of po""", Map.of("id", id));
@@ -160,41 +165,27 @@ public class Postulaciones {
         Geocodificador.Punto punto = geo.ubicar(direccion, (String) po.get("comuna"));
         String slug = slugUnico(nombre);
         UUID pasteleria = db.queryForObject("""
-                insert into emprendulce.pastelerias (usuario_id, postulacion_id, nombre, slug, rut, historia, direccion, comuna, ubicacion)
-                values (:u, :po, :nombre, :slug, :rut, :historia, :dir, :comuna, ST_MakePoint(:lng, :lat)::geography)
+                insert into emprendulce.pastelerias (usuario_id, postulacion_id, nombre, slug, rut, rut_huella, historia, direccion, comuna, ubicacion)
+                values (:u, :po, :nombre, :slug, :rut, :huella, :historia, :dir, :comuna, ST_MakePoint(:lng, :lat)::geography)
                 returning id""",
                 new MapSqlParameterSource("u", po.get("usuario_id")).addValue("po", id).addValue("nombre", nombre).addValue("slug", slug)
-                        .addValue("rut", po.get("rut")).addValue("historia", po.get("descripcion"))
+                        // El RUT pasa tal cual (ya cifrado) con su huella; si era antiguo sin cifrar, se cifra aquí
+                        .addValue("rut", Cifrado.esCifrado((String) po.get("rut")) ? po.get("rut") : cifrado.cifrar((String) po.get("rut")))
+                        .addValue("huella", po.get("rut_huella") != null ? po.get("rut_huella") : cifrado.huella(cifrado.descifrar((String) po.get("rut"))))
+                        .addValue("historia", po.get("descripcion"))
                         .addValue("dir", direccion.isBlank() ? po.get("comuna") : direccion).addValue("comuna", po.get("comuna"))
                         .addValue("lat", punto.lat()).addValue("lng", punto.lng()), UUID.class);
-        // El trigger usuarios_dos_pasos deja activa la verificación en dos pasos al pasar a pastelería
-        db.update("update emprendulce.usuarios set rol = 'pasteleria', actualizado_en = now() where id = :u", Map.of("u", po.get("usuario_id")));
         db.update("update emprendulce.postulaciones set estado = 'aprobada', revisada_por = :a where id = :id", Map.of("a", admin.id(), "id", id));
-        cerrarIngresosAbiertos(po.get("usuario_id"));
+        // El cambio de rol a pastelería ya no se hace aquí: lo hace Usuarios (dueño de esa tabla) al recibir
+        // el evento POSTULACION_APROBADA, que lleva usuarioId y pasteleriaId. Usuarios también corta
+        // las sesiones de clienta, para que el panel pida el código (auditoría, hallazgo 5).
         String producto = d.producto() == null || d.producto().isBlank() ? "propuesta" : d.producto().strip();
         return new Aviso("POSTULACION_APROBADA", numero, Map.of("correo", po.get("correo"), "nombre", po.get("nombre"),
-                "pasteleria", nombre, "producto", producto, "slug", slug, "pasteleriaId", pasteleria.toString(), "ubicacion", punto.origen()));
+                "pasteleria", nombre, "producto", producto, "slug", slug, "pasteleriaId", pasteleria.toString(), "ubicacion", punto.origen(),
+                "usuarioId", po.get("usuario_id").toString()));
     }
 
     // ------------------------------------------------------------------ ayudantes
-
-    /**
-     * Al pasar a pastelería, borra las marcas de sesión que tenía como clienta (hallazgo 5 de la auditoría).
-     * Esas marcas dicen "directo" (entró sin código); si quedaran, alguien con su contraseña robada
-     * tendría el panel sin código. Sin marca, el próximo uso pide iniciar sesión con el código.
-     */
-    void cerrarIngresosAbiertos(Object usuarioId) {
-        String uid = db.queryForObject("select firebase_uid from emprendulce.usuarios where id = :u",
-                Map.of("u", usuarioId), String.class);
-        if (uid == null) return;
-        // Esta parte recorre la lista de ingresos de la cuenta (la arma Usuarios) y borra cada marca
-        String lista = "ed:2fa:ingresos:" + uid;
-        Set<String> ingresos = redis.opsForSet().members(lista);
-        if (ingresos != null) {
-            for (String at : ingresos) redis.delete("ed:2fa:ok:" + uid + ":" + at);
-        }
-        redis.delete(lista);
-    }
 
     /**
      * Dirección corta para la página de la pastelería: "Dulzura Andina" -> "dulzura-andina".

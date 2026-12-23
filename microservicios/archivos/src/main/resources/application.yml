@@ -32,6 +32,15 @@ spring:
 emprendulce:
   # Carpeta donde se guardan las fotos (en Docker es /datos, que en tu PC es 3.Proyecto\Archivos)
   carpeta: ${CARPETA_ARCHIVOS:./archivos-locales}
+  # Supabase Storage (opcional): si vienen la URL y la clave secreta, las fotos y documentos van a la nube.
+  # Si faltan, todo sigue en la carpeta de arriba.
+  supabase:
+    url: ${SUPABASE_URL:}
+    clave: ${SUPABASE_CLAVE_SECRETA:}
+    bucket-fotos: ${SUPABASE_BUCKET_FOTOS:fotos}
+    bucket-privado: ${SUPABASE_BUCKET_PRIVADO:postulaciones}
+  # Con "si", al partir copia a Supabase lo que hay en la carpeta y se apaga (ver LEEME)
+  subir-a-supabase: ${SUBIR_A_SUPABASE:no}
 
 management:
   endpoints:

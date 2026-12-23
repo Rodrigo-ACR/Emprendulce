@@ -24,7 +24,7 @@ import reactor.core.publisher.Mono;
  *
  * El resto del BFF reenvía cada ruta /api/... a su microservicio. Estas rutas, en cambio, juntan en UNA respuesta
  * lo que una pantalla de la web necesita de varios microservicios:
- * - /api/bff/inicio : la portada (categorías, destacados, packs y pastelerías), sin sesión.
+ * - /api/bff/inicio : la portada (imagen del banner, categorías, destacados, packs y pastelerías), sin sesión.
  * - /api/bff/cuenta : "Mi cuenta" (mis datos, mis pedidos y mi postulación), con sesión.
  *
  * Las consultas a los microservicios van en paralelo. Si una falla o demora más de 4 segundos, el resto igual llega
@@ -41,19 +41,22 @@ public class Agregados {
     private final WebClient usuarios;
     private final WebClient pedidos;
     private final WebClient postulaciones;
+    private final WebClient archivos;
 
     public Agregados(@Value("${CATALOGO_URI:http://localhost:8082}") String catalogoUri,
                      @Value("${USUARIOS_URI:http://localhost:8081}") String usuariosUri,
                      @Value("${PEDIDOS_URI:http://localhost:8083}") String pedidosUri,
-                     @Value("${POSTULACIONES_URI:http://localhost:8086}") String postulacionesUri) {
+                     @Value("${POSTULACIONES_URI:http://localhost:8086}") String postulacionesUri,
+                     @Value("${ARCHIVOS_URI:http://localhost:8084}") String archivosUri) {
         this.catalogo = WebClient.create(catalogoUri);
         this.usuarios = WebClient.create(usuariosUri);
         this.pedidos = WebClient.create(pedidosUri);
         this.postulaciones = WebClient.create(postulacionesUri);
+        this.archivos = WebClient.create(archivosUri);
     }
 
     /**
-     * Portada de la web: 4 consultas a Catálogo en paralelo.
+     * Portada de la web: 5 consultas a Catálogo y 2 a Archivos (imagen del banner principal y lista de banners), en paralelo.
      * lat y lng (opcionales) sirven para ordenar packs y pastelerías por cercanía.
      * El navegador la puede guardar 60 segundos (es la misma para todos).
      */
@@ -61,10 +64,15 @@ public class Agregados {
     public Mono<ResponseEntity<Map<String, Object>>> inicio(@RequestParam(required = false) Double lat, @RequestParam(required = false) Double lng) {
         String punto = lat != null && lng != null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? "lat=" + lat + "&lng=" + lng : "";
         return juntar(Map.of(
+                "portada", pedir(archivos, "/archivos/sitio/portada", null),
+                // Banners de arriba (los activos, en orden): principal, pastelería del momento y los propios del admin
+                "banners", pedir(archivos, "/archivos/sitio/banners", null),
                 "categorias", pedir(catalogo, "/catalogo/categorias", null),
                 "destacados", pedir(catalogo, "/catalogo/productos?orden=estrellas&tamano=8", null),
                 "packs", pedir(catalogo, "/catalogo/packs" + (punto.isEmpty() ? "" : "?" + punto), null),
-                "pastelerias", pedir(catalogo, "/pastelerias" + (punto.isEmpty() ? "" : "?" + punto), null)))
+                "pastelerias", pedir(catalogo, "/pastelerias" + (punto.isEmpty() ? "" : "?" + punto), null),
+                // Vitrinas: cada pastelería con hasta 3 productos, la "del momento" primero
+                "vitrinas", pedir(catalogo, "/catalogo/vitrinas" + (punto.isEmpty() ? "" : "?" + punto), null)))
             .map(r -> ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofSeconds(60)).cachePublic()).body(r));
     }
 

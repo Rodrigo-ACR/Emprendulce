@@ -54,10 +54,22 @@ def token(uid: str, auth_time: int = 100, verificado: bool = True) -> str:
     """Token como los de Firebase, firmado con la llave de prueba. Si verificado, deja la marca de dos pasos."""
     if verificado:
         bd.cache().set(f"ed:2fa:ok:{uid}:{auth_time}", "codigo")
+        _dejar_persona(uid)
     ahora = int(time.time())
     return jwt.encode({"iss": "https://securetoken.google.com/proyecto-prueba", "aud": "proyecto-prueba", "sub": uid,
                        "auth_time": auth_time, "iat": ahora, "exp": ahora + 3600}, _LLAVE, algorithm="RS256",
                       headers={"kid": "prueba"})
+
+
+def _dejar_persona(uid: str):
+    """Hace lo que hace Usuarios al iniciar sesión: deja ed:persona:<uid> en Redis (sacado de los datos de prueba)."""
+    import json
+    with bd.postgres().connection() as c:
+        fila = c.execute("select id::text, nombre, correo::text, rol::text, pasteleria_id::text from emprendulce.usuarios where firebase_uid = %s",
+                         (uid,)).fetchone()
+    if fila:
+        bd.cache().set(f"ed:persona:{uid}", json.dumps({"id": fila[0], "nombre": fila[1], "correo": fila[2],
+                                                        "rol": fila[3], "pasteleriaId": fila[4]}))
 
 
 @pytest.fixture

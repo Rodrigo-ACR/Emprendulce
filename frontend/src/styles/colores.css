@@ -10,6 +10,12 @@
   --color-blanco: #FFFFFF;
   --color-borde: #EAD9C8;
   --color-cafe-claro: #9C6750;
+  --color-portada: #FDE6EC;         /* rosado suave del banner de la portada */
+  --dorado-claro: #F6E39A;          /* banner premium de la pastelería del momento */
+  --dorado: #D4AF37;
+  --dorado-oscuro: #9C7A1E;
+  --chocolate-oscuro: #24140F;
+  --sombra-destacada: 0 8px 28px rgba(232, 112, 140, 0.18);   /* sombra rosada de la pastelería del momento */
 
   --color-exito: #5BA55B;
   --color-exito-fondo: #E9F5E4;

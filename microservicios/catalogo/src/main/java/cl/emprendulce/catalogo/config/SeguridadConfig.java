@@ -22,6 +22,7 @@ public class SeguridadConfig {
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a
                 .requestMatchers("/catalogo/panel/**").authenticated()
+                .requestMatchers("/catalogo/favoritos", "/catalogo/favoritos/**").authenticated()   // antes que el GET público
                 .requestMatchers(HttpMethod.GET, "/catalogo/**", "/pastelerias/**", "/actuator/health").permitAll()
                 .anyRequest().denyAll())
             .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()));

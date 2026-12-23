@@ -2,6 +2,7 @@ import { NavLink, Outlet, Link, useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import Icono from '../Icono/Icono.jsx';
 import { useSesion } from '../../hooks/useSesion.jsx';
+import { useAvisosPanel } from '../../hooks/useAvisosPanel.js';
 
 // Menú lateral para el panel de la pastelería y el del admin.
 const MENUS = {
@@ -12,6 +13,8 @@ const MENUS = {
       ['pedidos', 'Pedidos', 'reloj'],
       ['productos', 'Productos', 'tienda'],
       ['inventario', 'Inventario', 'caja'],
+      ['resenas', 'Reseñas', 'favorito'],
+      ['packs', 'Packs sorpresa', 'caja'],   // solo para ver: se crean en la app
       ['tienda', 'Mi tienda', 'editar'],
     ],
     soloApp: ['Producción', 'Merma Cero', 'Ganancias'],
@@ -24,6 +27,7 @@ const MENUS = {
       ['pastelerias', 'Pastelerías', 'tienda'],
       ['reportes', 'Reportes', 'grafico'],
       ['resenas', 'Reseñas', 'favorito'],
+      ['portada', 'Portada', 'editar'],
     ],
     soloApp: [],
   },
@@ -54,6 +58,9 @@ const Item = styled(NavLink)`
   font-weight: 600;
   white-space: nowrap;
   &.active { background: var(--color-primario); }
+  /* Globito con cuántos hay pendientes (pedidos por aceptar, reseñas sin responder) */
+  .globo { margin-left: auto; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--color-primario); color: #fff; font-size: 12px; display: inline-grid; place-items: center; }
+  &.active .globo { background: #fff; color: var(--color-primario); }
   &:hover:not(.active) { background: rgba(255, 255, 255, 0.08); }
 `;
 const Bloqueado = styled.span`
@@ -78,6 +85,12 @@ export default function LayoutPanel({ tipo }) {
   const ir = useNavigate();
   // Cerrar sesión desde el panel: avisa al servidor y vuelve al inicio de la tienda
   const cerrarSesion = async () => { await salir(); ir('/'); };
+  // Solo en el panel de la pastelería: avisos y resumen (se pasan a las páginas por el Outlet)
+  const panel = useAvisosPanel(tipo === 'pasteleria');
+  const globos = {
+    pedidos: Number(panel.resumen?.ahora?.por_aceptar) || 0,
+    resenas: Number(panel.avisos?.resenas_sin_responder) || 0,
+  };
   return (
     <Marco>
       <Lateral aria-label={menu.titulo}>
@@ -88,6 +101,7 @@ export default function LayoutPanel({ tipo }) {
           <Item key={ruta} to={ruta} end={ruta === ''}>
             <Icono nombre={icono} tam={20} />
             {texto}
+            {globos[ruta] > 0 && <span className="globo" aria-label={`${globos[ruta]} pendientes`}>{globos[ruta] > 99 ? '99+' : globos[ruta]}</span>}
           </Item>
         ))}
         {/* Producción, Merma Cero y Ganancias: con candado, porque viven solo en la app */}
@@ -102,7 +116,7 @@ export default function LayoutPanel({ tipo }) {
           Cerrar sesión
         </Item>
       </Lateral>
-      <Principal><Outlet /></Principal>
+      <Principal><Outlet context={panel} /></Principal>
     </Marco>
   );
 }

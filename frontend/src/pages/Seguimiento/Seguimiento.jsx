@@ -9,6 +9,7 @@ import { useDatos } from '../../hooks/useDatos.js';
 import { useCarrito } from '../../hooks/useCarrito.jsx';
 import { detallePedido, iniciarPago, irAPagar } from '../../services/pedidos.js';
 import { pesos } from '../../utils/formato.js';
+import OpinarPedido from '../../components/OpinarPedido/OpinarPedido.jsx';
 
 const Marco = styled.div`
   max-width: 820px;
@@ -87,7 +88,14 @@ export default function Seguimiento() {
           <Boton onClick={reintentar} disabled={reintentando}>Reintentar pago</Boton>
         </div>
       )}
-      {p.estado === 'cancelado' && <div className="banner mal" role="status"><span>Este pedido fue cancelado.{p.pago === 'reembolsado' && ' Te devolvimos la plata.'}{p.pago === 'reembolso_pendiente' && ' Estamos devolviendo tu plata; te avisaremos por correo.'}</span></div>}
+      {p.estado === 'cancelado' && (
+        <div className="banner mal" role="status">
+          <span>
+            {p.motivo_rechazo ? `${p.pasteleria} no pudo tomar tu pedido. Motivo: ${p.motivo_rechazo}.` : 'Este pedido fue cancelado.'}
+            {p.pago === 'reembolsado' && ' Te devolvimos la plata.'}{p.pago === 'reembolso_pendiente' && ' Estamos devolviendo tu plata; te avisaremos por correo.'}
+          </span>
+        </div>
+      )}
 
       <h1>Pedido {p.codigo}</h1>
       {p.estado !== 'pendiente_pago' && p.estado !== 'cancelado' && (
@@ -107,6 +115,9 @@ export default function Seguimiento() {
         <div className="fila" style={{ fontWeight: 700, fontSize: 18 }}><span>Total</span><span>{pesos(p.total)}</span></div>
         {p.boleta && <p style={{ marginBottom: 0, fontSize: 14 }}>Boleta electrónica N° {String(p.boleta).padStart(7, '0')}</p>}
       </div>
+      {/* Entregado: la clienta opina (o ve su opinión y la respuesta de la pastelería) */}
+      <OpinarPedido codigo={p.codigo} pasteleria={p.pasteleria} puedeOpinar={p.puede_opinar} resena={p.resena}
+                    productos={p.productos || []} alOpinar={recargar} />
     </Marco>
   );
 }

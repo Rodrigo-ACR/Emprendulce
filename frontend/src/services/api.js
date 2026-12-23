@@ -49,10 +49,11 @@ export async function api(ruta, { metodo = 'GET', cuerpo, sinToken = false } = {
 }
 
 /**
- * Sube un archivo al BFF con PUT, como formulario multipart (por defecto en el campo "foto").
+ * Sube un archivo al BFF como formulario multipart (por defecto en el campo "foto").
+ * Usa PUT (cambiar) salvo que se pida POST (agregar, como una foto más a la galería).
  * Usa el mismo token y el mismo manejo de errores que api(). Espera hasta 30 segundos.
  */
-export async function subirArchivo(ruta, archivo, campo = 'foto', nombre = 'foto.webp') {
+export async function subirArchivo(ruta, archivo, campo = 'foto', nombre = 'foto.webp', metodo = 'PUT') {
   // 1. El navegador arma solo la cabecera Content-Type del formulario (con su separador)
   const cabeceras = { Accept: 'application/json' };
   if (auth?.currentUser) cabeceras.Authorization = `Bearer ${await auth.currentUser.getIdToken()}`;
@@ -63,7 +64,7 @@ export async function subirArchivo(ruta, archivo, campo = 'foto', nombre = 'foto
   const control = new AbortController();
   const corte = setTimeout(() => control.abort(), 30000);
   try {
-    const r = await fetch(BASE + ruta, { method: 'PUT', headers: cabeceras, body: formulario, credentials: 'same-origin', signal: control.signal });
+    const r = await fetch(BASE + ruta, { method: metodo, headers: cabeceras, body: formulario, credentials: 'same-origin', signal: control.signal });
     // 3. Lee la respuesta o lanza el error con el mensaje del servidor
     const datos = await r.json().catch(() => null);
     if (r.status === 413) throw new ErrorApi('La foto es demasiado pesada.', 413);

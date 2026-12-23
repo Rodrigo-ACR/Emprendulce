@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useOutletContext } from 'react-router-dom';
 import styled from 'styled-components';
 import Boton from '../../components/Boton/Boton.jsx';
 import Icono from '../../components/Icono/Icono.jsx';
@@ -66,10 +67,15 @@ function quedan(hasta, ahora) {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${seg}` : `${m}:${seg}`;
 }
 
+// Motivos rápidos para rechazar un pedido (se pueden editar antes de enviar)
+const MOTIVOS = ['No alcanzo a prepararlo para esa fecha', 'Me faltan ingredientes', 'No despacho a esa dirección', 'Ese día no atiendo'];
+
 export default function PanelPedidos() {
   const lista = useDatos(() => tableroPedidos(), []);
+  const panel = useOutletContext();   // para actualizar el globito del menú al mover un pedido
   const [ahora, setAhora] = useState(Date.now());
   const [rechazar, setRechazar] = useState(null);
+  const [motivo, setMotivo] = useState('');   // por qué se rechaza (lo ve la clienta)
   const [aviso, setAviso] = useState('');
   const [ocupado, setOcupado] = useState(null); // código del pedido que se está moviendo
   const ajustes = useDatos(() => verAjustesPedidos(), []);
@@ -92,9 +98,9 @@ export default function PanelPedidos() {
 
   // Mueve el pedido al estado indicado y recarga
   // (mientras se guarda, los botones de ese pedido quedan desactivados para no apretar dos veces)
-  const mover = async (p, estado) => {
+  const mover = async (p, estado, porque) => {
     setOcupado(p.codigo);
-    try { await cambiarEstadoPedido(p.codigo, estado); setAviso(`Pedido ${p.codigo} actualizado.`); await lista.recargar(); }
+    try { await cambiarEstadoPedido(p.codigo, estado, porque); setAviso(`Pedido ${p.codigo} actualizado.`); await lista.recargar(); panel?.recargar?.(); }
     catch (e) { setAviso(e.message); }
     finally { setOcupado(null); }
   };
@@ -138,7 +144,7 @@ export default function PanelPedidos() {
                     {p.estado === 'cancelado' && <span><b>Cancelado</b></span>}
                     {p.estado === 'entregado' && <span><b>Entregado</b></span>}
                     {paso && <Boton onClick={() => mover(p, paso[0])} disabled={ocupado === p.codigo}>{ocupado === p.codigo ? 'Guardando...' : paso[1]}</Boton>}
-                    {p.estado === 'pagado' && <Boton variante="texto" onClick={() => setRechazar(p)} disabled={ocupado === p.codigo}>Rechazar</Boton>}
+                    {p.estado === 'pagado' && <Boton variante="texto" onClick={() => { setMotivo(''); setRechazar(p); }} disabled={ocupado === p.codigo}>Rechazar</Boton>}
                   </article>
                 );
               })}
@@ -151,8 +157,21 @@ export default function PanelPedidos() {
         {rechazar && (
           <div style={{ textAlign: 'center', display: 'grid', gap: 12 }}>
             <h2 style={{ fontSize: 22 }}>¿Rechazar {rechazar.codigo}?</h2>
-            <p style={{ margin: 0, color: 'var(--color-texto-suave)' }}>Le devolvemos la plata a {rechazar.clienta} y el pedido queda cancelado.</p>
-            <Boton variante="peligro" ancho onClick={() => { mover(rechazar, 'cancelado'); setRechazar(null); }}>Sí, rechazar</Boton>
+            <p style={{ margin: 0, color: 'var(--color-texto-suave)' }}>Le devolvemos la plata a {rechazar.clienta} y el pedido queda cancelado. Le llega un correo con el motivo.</p>
+            {/* Motivos rápidos: llenan el texto, que se puede cambiar */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }}>
+              {MOTIVOS.map((m) => (
+                <button key={m} type="button" onClick={() => setMotivo(m)} aria-pressed={motivo === m}
+                  style={{ border: '1.5px solid var(--color-borde)', borderRadius: 999, padding: '5px 12px', background: motivo === m ? '#fff5f7' : 'var(--color-blanco)', borderColor: motivo === m ? 'var(--color-primario)' : 'var(--color-borde)', cursor: 'pointer', fontSize: 13, fontWeight: 600, color: 'var(--color-texto)' }}>{m}</button>
+              ))}
+            </div>
+            <label style={{ display: 'grid', gap: 4, textAlign: 'left', fontWeight: 600, fontSize: 14 }}>Motivo para la clienta
+              <textarea rows={2} maxLength={200} value={motivo} onChange={(e) => setMotivo(e.target.value)}
+                style={{ border: '1.5px solid var(--color-borde)', borderRadius: 'var(--radio-m)', padding: '8px 12px', font: 'inherit', fontWeight: 400, background: 'var(--color-fondo)' }}
+                placeholder="Ej: Me quedé sin frambuesas para esa fecha" />
+            </label>
+            <Boton variante="peligro" ancho disabled={motivo.trim().length < 5}
+              onClick={() => { mover(rechazar, 'cancelado', motivo.trim()); setRechazar(null); }}>Sí, rechazar</Boton>
             <Boton variante="texto" onClick={() => setRechazar(null)}>Cancelar</Boton>
           </div>
         )}

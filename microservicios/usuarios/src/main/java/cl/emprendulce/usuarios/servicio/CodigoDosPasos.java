@@ -163,6 +163,19 @@ public class CodigoDosPasos {
     }
 
     /**
+     * Borra las marcas de todos los ingresos de la cuenta, sin anotarlos como cerrados:
+     * la persona sigue con su sesión de Firebase, pero tiene que pasar de nuevo por Usuarios
+     * (y poner el código si su cuenta lo pide). Se usa cuando cambia el rol (clienta a pastelería).
+     */
+    public void cerrarMarcasDe(String uid) {
+        java.util.Set<String> ingresos = redis.opsForSet().members(kIngresos(uid));
+        if (ingresos != null) {
+            for (String at : ingresos) redis.delete(kVerificada(uid, at));
+        }
+        redis.delete(kIngresos(uid));
+    }
+
+    /**
      * "Cerrar las otras sesiones": cierra todos los ingresos de la cuenta menos el actual.
      * Cada uno queda igual que con Salir: sin marca y anotado como cerrado (el BFF lo rechaza).
      * Devuelve cuántos ingresos cortó.

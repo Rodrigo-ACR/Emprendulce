@@ -30,6 +30,10 @@ spring:
           audiences: ${FIREBASE_PROJECT_ID}
 
 emprendulce:
+  # Claves para cifrar RUT, teléfono y direcciones (32 bytes en base64 cada una, vienen del .env)
+  cifrado:
+    clave: ${CLAVE_DATOS:}
+    clave-huellas: ${CLAVE_HUELLAS:}
   # desarrollo o produccion. En produccion el servicio no arranca con pagos simulados ni de prueba
   entorno: ${ENTORNO:desarrollo}
   web: ${URL_WEB:http://localhost:5173}                 # a dónde vuelve la clienta después de pagar

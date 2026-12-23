@@ -4,6 +4,7 @@ import cl.emprendulce.pedidos.comun.ErrorNegocio;
 import cl.emprendulce.pedidos.comun.Eventos;
 import cl.emprendulce.pedidos.comun.Persona;
 import cl.emprendulce.pedidos.pedidos.Formularios.*;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.*;
 import org.springframework.http.HttpStatus;
@@ -29,13 +30,47 @@ public class Pedidos {
 
     private final NamedParameterJdbcTemplate db;
     private final Eventos eventos;
+    private final cl.emprendulce.pedidos.comun.Cifrado cifrado;   // las direcciones de las clientas van cifradas
 
-    public Pedidos(NamedParameterJdbcTemplate db, Eventos eventos) {
+    public Pedidos(NamedParameterJdbcTemplate db, Eventos eventos, cl.emprendulce.pedidos.comun.Cifrado cifrado) {
+        this.cifrado = cifrado;
         this.db = db;
         this.eventos = eventos;
     }
 
     public record Creado(String id, String codigo, int total) {}
+
+    /**
+     * Revisa que la pastelería reciba el pedido para ese día (hora de Chile):
+     * 1. Que no esté pausada.
+     * 2. Que ese día no esté dentro de un período cerrado (vacaciones, feriado).
+     * 3. Si tiene horarios, que ese día de la semana atienda.
+     */
+    private void revisarDisponibilidad(UUID pasteleria, OffsetDateTime entrega) {
+        var p = new MapSqlParameterSource("pa", pasteleria)
+                .addValue("dia", entrega.atZoneSameInstant(java.time.ZoneId.of("America/Santiago")).toLocalDate());
+        // 1. Pausada
+        Boolean pausada = db.queryForObject("select pausada from emprendulce.pastelerias where id = :pa", p, Boolean.class);
+        if (Boolean.TRUE.equals(pausada)) {
+            throw new ErrorNegocio(HttpStatus.CONFLICT, "Esta pastelería no está recibiendo pedidos por ahora.");
+        }
+        // 2. Período cerrado
+        List<String> motivos = db.queryForList("""
+                select coalesce(motivo, '') from emprendulce.dias_cerrados
+                where pasteleria_id = :pa and :dia between desde and hasta limit 1""", p, String.class);
+        if (!motivos.isEmpty()) {
+            String m = motivos.get(0).isEmpty() ? "" : " (" + motivos.get(0) + ")";
+            throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "La pastelería está cerrada ese día" + m + ". Elige otra fecha.");
+        }
+        // 3. Día de la semana (0 domingo ... 6 sábado, como en la base)
+        int dia = ((LocalDate) p.getValue("dia")).getDayOfWeek().getValue() % 7;
+        Integer conHorario = db.queryForObject("select count(*) from emprendulce.horarios where pasteleria_id = :pa", p, Integer.class);
+        Integer eseDia = db.queryForObject("select count(*) from emprendulce.horarios where pasteleria_id = :pa and dia = :d",
+                new MapSqlParameterSource("pa", pasteleria).addValue("d", dia), Integer.class);
+        if (conHorario != null && conHorario > 0 && (eseDia == null || eseDia == 0)) {
+            throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "La pastelería no atiende ese día de la semana. Elige otra fecha.");
+        }
+    }
 
     /** Fila de un tamaño con su producto, para revisar el carrito contra la base. */
     private record Linea(UUID tamano, UUID producto, UUID pasteleria, String nombre, int precio, int diasAnticipo) {}
@@ -80,6 +115,7 @@ public class Pedidos {
                     ? "Este pedido se hace con " + anticipo + " días de anticipación." : "Elige una hora desde 2 horas más.");
         }
         if (f.entrega().isAfter(ahora.plusDays(30))) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Puedes pedir hasta con 30 días de anticipación.");
+        revisarDisponibilidad(pasteleria, f.entrega());
 
         // 3. Dirección (solo despacho)
         UUID direccion = null;
@@ -114,7 +150,8 @@ public class Pedidos {
     /** Usa una dirección guardada (si es de la clienta) o guarda la nueva. */
     private UUID resolverDireccion(Persona p, NuevoPedido f) {
         if (f.direccionId() != null) {
-            Integer n = db.queryForObject("select count(*) from emprendulce.direcciones where id = :id and usuario_id = :u",
+            // Tiene que ser suya y no estar borrada (en "Mis datos" borrar una dirección la esconde)
+            Integer n = db.queryForObject("select count(*) from emprendulce.direcciones where id = :id and usuario_id = :u and eliminado_en is null",
                     new MapSqlParameterSource("id", f.direccionId()).addValue("u", p.id()), Integer.class);
             if (n == null || n == 0) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Esa dirección no es tuya.");
             return f.direccionId();
@@ -124,8 +161,10 @@ public class Pedidos {
         return db.queryForObject("""
                 insert into emprendulce.direcciones (usuario_id, calle, numero, depto, comuna, referencia)
                 values (:u, :calle, :numero, :depto, :comuna, :ref) returning id""",
-                new MapSqlParameterSource("u", p.id()).addValue("calle", limpiar(d.calle())).addValue("numero", limpiar(d.numero()))
-                        .addValue("depto", limpiar(d.depto())).addValue("comuna", limpiar(d.comuna())).addValue("ref", limpiar(d.referencia())),
+                // Calle, número, depto y referencia se guardan cifrados (la comuna no)
+                new MapSqlParameterSource("u", p.id()).addValue("calle", cifrado.cifrar(limpiar(d.calle())))
+                        .addValue("numero", cifrado.cifrar(limpiar(d.numero()))).addValue("depto", cifrado.cifrar(limpiar(d.depto())))
+                        .addValue("comuna", limpiar(d.comuna())).addValue("ref", cifrado.cifrar(limpiar(d.referencia()))),
                 UUID.class);
     }
 
@@ -148,11 +187,14 @@ public class Pedidos {
         }
     }
 
-    /** Las direcciones guardadas de la clienta (para elegir en el pago). */
+    /** Las direcciones guardadas de la clienta (para elegir en el pago), sin las borradas y la principal primero. */
     public List<Map<String, Object>> misDirecciones(Persona p) {
-        return db.queryForList("""
+        List<Map<String, Object>> lista = db.queryForList("""
                 select id, alias, calle, numero, depto, comuna from emprendulce.direcciones
-                where usuario_id = :u order by principal desc, creado_en desc limit 10""", Map.of("u", p.id()));
+                where usuario_id = :u and eliminado_en is null order by principal desc, creado_en desc limit 10""", Map.of("u", p.id()));
+        // Se descifran antes de mandarlas a la web
+        for (Map<String, Object> d : lista) for (String k : List.of("calle", "numero", "depto")) d.put(k, cifrado.descifrar((String) d.get(k)));
+        return lista;
     }
 
     /** Mis pedidos (los últimos 30), sin los que nunca se pagaron. */
@@ -168,10 +210,10 @@ public class Pedidos {
     /** Detalle de un pedido. Lo puede ver la clienta que lo hizo o la pastelería que lo recibe. */
     public Map<String, Object> detalle(Persona p, String codigo) {
         var filas = db.queryForList("""
-                select pe.id, pe.codigo, pe.estado::text estado, pe.tipo_entrega::text tipo_entrega, pe.entrega_programada, pe.subtotal,
+                select pe.id, pe.codigo, pe.estado::text estado, pe.tipo_entrega::text tipo_entrega, pe.entrega_programada, pe.subtotal, pe.motivo_rechazo,
                        pe.despacho, pe.total, pe.nota, pe.alergia_avisada, pe.aceptar_antes, pe.creado_en, pe.clienta_id, pe.pasteleria_id,
                        pa.nombre pasteleria, pa.slug, pa.direccion pasteleria_direccion,
-                       d.calle || ' ' || d.numero || coalesce(', ' || d.depto, '') || ', ' || d.comuna direccion,
+                       d.calle dir_calle, d.numero dir_numero, d.depto dir_depto, d.comuna dir_comuna,
                        (select g.boleta from emprendulce.pagos g where g.pedido_id = pe.id and g.estado in ('aprobado', 'reembolso_pendiente', 'reembolsado') limit 1) boleta,
                        (select g.estado::text from emprendulce.pagos g where g.pedido_id = pe.id order by g.creado_en desc limit 1) pago
                 from emprendulce.pedidos pe join emprendulce.pastelerias pa on pa.id = pe.pasteleria_id
@@ -185,8 +227,17 @@ public class Pedidos {
         UUID id = (UUID) d.remove("id");
         d.remove("clienta_id");
         d.remove("pasteleria_id");
+        armarDireccion(d);
         d.put("items", items(id));
         d.put("historial", db.queryForList("select estado::text estado, creado_en from emprendulce.pedido_estados where pedido_id = :id order by id", Map.of("id", id)));
+        // La reseña del pedido (si ya opinó) y si todavía puede opinar (solo la clienta, con el pedido entregado)
+        List<Map<String, Object>> r = db.queryForList("select estrellas, texto, respuesta from emprendulce.resenas where pedido_id = :id", Map.of("id", id));
+        d.put("resena", r.isEmpty() ? null : r.get(0));
+        d.put("puede_opinar", esClienta && r.isEmpty() && "entregado".equals(d.get("estado")));
+        // Los productos del pedido, para elegir de cuál opina
+        if (esClienta) d.put("productos", db.queryForList("""
+                select distinct pr.id::text id, pr.nombre from emprendulce.pedido_items i
+                join emprendulce.productos pr on pr.id = i.producto_id where i.pedido_id = :id order by pr.nombre""", Map.of("id", id)));
         return d;
     }
 
@@ -217,6 +268,20 @@ public class Pedidos {
      */
     @Transactional
     public String cambiarEstado(Persona p, String codigo, String nuevo) {
+        return cambiarEstado(p, codigo, nuevo, null);
+    }
+
+    /**
+     * Igual que el anterior, con el motivo (obligatorio al rechazar: la clienta lo ve y le llega por correo).
+     * Después del cambio avisa por Kafka para que Notificaciones mande el correo que corresponde:
+     * aceptado (16), listo para retiro (06), en camino (17), entregado (08, para que opine) y rechazado (18).
+     */
+    @Transactional
+    public String cambiarEstado(Persona p, String codigo, String nuevo, String motivo) {
+        String motivoLimpio = motivo == null ? "" : motivo.replaceAll("<[^>]*>", "").strip();
+        if ("cancelado".equals(nuevo) && motivoLimpio.length() < 5) {
+            throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Cuéntale a la clienta por qué rechazas el pedido.");
+        }
         soloPasteleria(p);
         marcarAutor(p);
         var filas = db.queryForList("select id, estado::text estado, tipo_entrega::text tipo from emprendulce.pedidos where codigo = :c and pasteleria_id = :pa for update",
@@ -229,9 +294,26 @@ public class Pedidos {
         if ("en_camino".equals(nuevo) && "retiro".equals(filas.get(0).get("tipo"))) {
             throw new ErrorNegocio(HttpStatus.CONFLICT, "Ese pedido es para retiro: márcalo como entregado.");
         }
-        db.update("update emprendulce.pedidos set estado = cast(:e as emprendulce.estado_pedido) where id = :id",
-                new MapSqlParameterSource("e", nuevo).addValue("id", filas.get(0).get("id")));
-        if ("listo".equals(nuevo)) eventos.publicar("PEDIDO_LISTO", codigo, datosCorreo(codigo));
+        db.update("""
+                update emprendulce.pedidos set estado = cast(:e as emprendulce.estado_pedido),
+                       motivo_rechazo = case when :e = 'cancelado' then :motivo else motivo_rechazo end
+                where id = :id""",
+                new MapSqlParameterSource("e", nuevo).addValue("id", filas.get(0).get("id")).addValue("motivo", motivoLimpio));
+        // Correo a la clienta según el nuevo estado ("preparando" no manda correo, para no llenarle la bandeja)
+        boolean retiro = "retiro".equals(filas.get(0).get("tipo"));
+        String evento = switch (nuevo) {
+            case "aceptado" -> "PEDIDO_ACEPTADO";
+            case "listo" -> retiro ? "PEDIDO_LISTO" : null;      // con despacho avisa cuando sale ("en camino")
+            case "en_camino" -> "PEDIDO_EN_CAMINO";
+            case "entregado" -> "PEDIDO_ENTREGADO";
+            case "cancelado" -> "PEDIDO_RECHAZADO";
+            default -> null;
+        };
+        if (evento != null) {
+            Map<String, Object> datos = datosCorreo(codigo);
+            if ("cancelado".equals(nuevo)) datos.put("motivo", motivoLimpio);
+            eventos.publicar(evento, codigo, datos);
+        }
         return actual;
     }
 
@@ -241,7 +323,7 @@ public class Pedidos {
                 select pe.id, pe.tipo_entrega::text tipo_entrega, pe.entrega_programada, pe.subtotal, pe.despacho, pe.comision, pe.total,
                        pe.alergia_avisada, uc.nombre clienta_nombre, uc.correo clienta_correo, pa.nombre pasteleria, pa.direccion || ', ' || pa.comuna pasteleria_direccion,
                        up.nombre pasteleria_nombre, up.correo pasteleria_correo,
-                       d.calle || ' ' || d.numero || coalesce(', ' || d.depto, '') || ', ' || d.comuna direccion,
+                       d.calle dir_calle, d.numero dir_numero, d.depto dir_depto, d.comuna dir_comuna,
                        (select g.boleta from emprendulce.pagos g where g.pedido_id = pe.id and g.estado = 'aprobado' limit 1) boleta
                 from emprendulce.pedidos pe
                 join emprendulce.usuarios uc on uc.id = pe.clienta_id
@@ -249,6 +331,7 @@ public class Pedidos {
                 join emprendulce.usuarios up on up.id = pa.usuario_id
                 left join emprendulce.direcciones d on d.id = pe.direccion_id
                 where pe.codigo = :c""", Map.of("c", codigo)));
+        armarDireccion(d);
         UUID id = (UUID) d.remove("id");
         d.put("items", items(id));
         // La fecha viaja en formato ISO (UTC) para que Notificaciones la muestre en hora de Chile
@@ -258,7 +341,57 @@ public class Pedidos {
         return d;
     }
 
+    /**
+     * La clienta opina de su pedido entregado.
+     * 1. El pedido tiene que ser suyo y estar entregado (si no, "no existe" o un aviso claro).
+     * 2. Solo una opinión por pedido.
+     * 3. Si elige un producto, tiene que ser uno de los de ese pedido.
+     * La base vuelve a revisar todo (trigger) y recalcula las estrellas de la pastelería.
+     */
+    @Transactional
+    public Map<String, Object> opinar(Persona p, String codigo, NuevaResena r) {
+        var filas = db.queryForList("select id, clienta_id, estado::text estado from emprendulce.pedidos where codigo = :c for update", Map.of("c", codigo));
+        if (filas.isEmpty() || !p.id().equals(filas.get(0).get("clienta_id"))) throw noExiste();
+        UUID pedido = (UUID) filas.get(0).get("id");
+        if (!"entregado".equals(filas.get(0).get("estado"))) {
+            throw new ErrorNegocio(HttpStatus.CONFLICT, "Podrás opinar cuando el pedido esté entregado.");
+        }
+        Integer ya = db.queryForObject("select count(*) from emprendulce.resenas where pedido_id = :id", Map.of("id", pedido), Integer.class);
+        if (ya != null && ya > 0) throw new ErrorNegocio(HttpStatus.CONFLICT, "Ya opinaste sobre este pedido. ¡Gracias!");
+        UUID producto = r.productoId();
+        if (producto != null) {
+            Integer es = db.queryForObject("select count(*) from emprendulce.pedido_items where pedido_id = :id and producto_id = :pr",
+                    new MapSqlParameterSource("id", pedido).addValue("pr", producto), Integer.class);
+            if (es == null || es == 0) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Elige uno de los productos de tu pedido.");
+        } else {
+            // Sin elegir: el primer producto del pedido (así la opinión sale también en la página del producto)
+            List<UUID> uno = db.queryForList("select producto_id from emprendulce.pedido_items where pedido_id = :id and producto_id is not null order by nombre limit 1",
+                    Map.of("id", pedido), UUID.class);
+            producto = uno.isEmpty() ? null : uno.get(0);
+        }
+        String texto = r.texto() == null ? null : r.texto().replaceAll("<[^>]*>", "").strip();
+        if (texto != null && texto.isEmpty()) texto = null;
+        marcarAutor(p);
+        db.update("""
+                insert into emprendulce.resenas (pedido_id, clienta_id, pasteleria_id, producto_id, estrellas, texto)
+                select pe.id, pe.clienta_id, pe.pasteleria_id, :pr, :e, :t from emprendulce.pedidos pe where pe.id = :id""",
+                new MapSqlParameterSource("id", pedido).addValue("pr", producto).addValue("e", r.estrellas()).addValue("t", texto));
+        return Map.of("estrellas", r.estrellas(), "texto", texto == null ? "" : texto);
+    }
+
     // ----- Ayudantes -----
+
+    /**
+     * Descifra la dirección de despacho y la deja en un solo texto: "Calle 123, depto 4, Comuna".
+     * Saca los campos sueltos (dir_*) para que no viajen a la web ni a los correos.
+     */
+    private void armarDireccion(Map<String, Object> d) {
+        String calle = cifrado.descifrar((String) d.remove("dir_calle"));
+        String numero = cifrado.descifrar((String) d.remove("dir_numero"));
+        String depto = cifrado.descifrar((String) d.remove("dir_depto"));
+        String comuna = (String) d.remove("dir_comuna");
+        d.put("direccion", calle == null ? null : calle + " " + numero + (depto == null || depto.isBlank() ? "" : ", " + depto) + ", " + comuna);
+    }
 
     /** Le dice a la base quién hace el cambio (lo usan el historial y la auditoría). */
     private void marcarAutor(Persona p) {
@@ -269,6 +402,55 @@ public class Pedidos {
     public static final List<Integer> MINUTOS_PERMITIDOS = List.of(15, 30, 60, 120, 240);
 
     /** Esta parte lee el tiempo que eligió la pastelería para aceptar pedidos. */
+    /**
+     * Resumen del panel de la pastelería (solo cantidades: la plata y las ganancias están en la app).
+     * 1. Ahora: por aceptar (y el plazo más cercano), en preparación, listos y para entregar hoy.
+     * 2. Pedidos por día de los últimos 7 días (hora de Chile), sin contar los sin pagar ni cancelados.
+     * 3. Lo más pedido en los últimos 30 días (top 5, por unidades).
+     * 4. Las próximas 5 entregas.
+     */
+    public Map<String, Object> resumen(Persona p) {
+        soloPasteleria(p);
+        var pa = new MapSqlParameterSource("pa", p.pasteleriaId());
+        // 1. Ahora
+        Map<String, Object> ahora = db.queryForMap("""
+                select count(*) filter (where estado = 'pagado') por_aceptar,
+                       min(aceptar_antes) filter (where estado = 'pagado') aceptar_antes,
+                       count(*) filter (where estado in ('aceptado', 'preparando')) preparando,
+                       count(*) filter (where estado = 'listo') listos,
+                       count(*) filter (where estado in ('pagado', 'aceptado', 'preparando', 'listo', 'en_camino')
+                                        and (entrega_programada at time zone 'America/Santiago')::date = (now() at time zone 'America/Santiago')::date) para_hoy
+                from emprendulce.pedidos where pasteleria_id = :pa""", pa);
+        // 2. Por día (los 7 días aunque no haya pedidos)
+        List<Map<String, Object>> dias = db.queryForList("""
+                select d::date::text dia, count(pe.id) pedidos
+                from generate_series((now() at time zone 'America/Santiago')::date - 6, (now() at time zone 'America/Santiago')::date, interval '1 day') d
+                left join emprendulce.pedidos pe on pe.pasteleria_id = :pa
+                     and (pe.creado_en at time zone 'America/Santiago')::date = d::date
+                     and pe.estado not in ('pendiente_pago', 'cancelado')
+                group by d order by d""", pa);
+        // 3. Lo más pedido
+        List<Map<String, Object>> top = db.queryForList("""
+                select coalesce(pr.nombre, i.nombre) nombre, sum(i.cantidad)::int unidades
+                from emprendulce.pedido_items i
+                join emprendulce.pedidos pe on pe.id = i.pedido_id
+                left join emprendulce.productos pr on pr.id = i.producto_id
+                where pe.pasteleria_id = :pa and pe.estado not in ('pendiente_pago', 'cancelado') and pe.creado_en > now() - interval '30 days'
+                group by 1 order by 2 desc, 1 limit 5""", pa);
+        // 4. Próximas entregas
+        List<Map<String, Object>> proximas = db.queryForList("""
+                select pe.codigo, pe.estado::text estado, pe.tipo_entrega::text tipo_entrega, pe.entrega_programada, split_part(u.nombre, ' ', 1) clienta
+                from emprendulce.pedidos pe join emprendulce.usuarios u on u.id = pe.clienta_id
+                where pe.pasteleria_id = :pa and pe.estado in ('pagado', 'aceptado', 'preparando', 'listo', 'en_camino')
+                order by pe.entrega_programada limit 5""", pa);
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("ahora", ahora);
+        r.put("dias", dias);
+        r.put("masPedidos", top);
+        r.put("proximas", proximas);
+        return r;
+    }
+
     public Map<String, Object> ajustes(Persona p) {
         soloPasteleria(p);
         Integer minutos = db.queryForObject("select minutos_aceptar from emprendulce.pastelerias where id = :pa",

@@ -4,7 +4,6 @@ import Modal from '../../components/Modal/Modal.jsx';
 import { useCarrito } from '../../hooks/useCarrito.jsx';
 import styled from 'styled-components';
 import Icono from '../../components/Icono/Icono.jsx';
-import Imagen from '../../components/Imagen/Imagen.jsx';
 import Estrellas from '../../components/Estrellas/Estrellas.jsx';
 import Verificado from '../../components/Verificado/Verificado.jsx';
 import Boton from '../../components/Boton/Boton.jsx';
@@ -14,6 +13,12 @@ import Estado from '../../components/Estado/Estado.jsx';
 import { useDatos } from '../../hooks/useDatos.js';
 import { productoPorDireccion } from '../../services/catalogo.js';
 import { pesos } from '../../utils/formato.js';
+import ResenasProducto from '../../components/ResenasProducto/ResenasProducto.jsx';
+import GaleriaFotos from '../../components/GaleriaFotos/GaleriaFotos.jsx';
+import MasDeLaPasteleria from './MasDeLaPasteleria.jsx';
+import ProductosSimilares from './ProductosSimilares.jsx';
+import AvisoPasteleria from '../../components/AvisoPasteleria/AvisoPasteleria.jsx';
+import BotonFavorito from '../../components/BotonFavorito/BotonFavorito.jsx';
 
 const Marco = styled.div`
   display: grid;
@@ -52,6 +57,14 @@ const Tamanos = styled.div`
   b { display: block; font-family: var(--fuente-botones); font-size: var(--tam-m); }
 `;
 
+// Secciones de abajo (opiniones, más de la pastelería y similares), con el mismo estilo de títulos de la portada
+const Seccion = styled.section`
+  margin-top: var(--esp-7);
+  .titulo { display: flex; justify-content: space-between; align-items: end; margin-bottom: var(--esp-4); gap: var(--esp-3); }
+  h2 { font-size: var(--tam-xl); }
+  .ver { color: var(--color-primario); font-weight: 600; white-space: nowrap; }
+`;
+
 export default function Producto() {
   // La dirección trae el nombre corto de la pastelería y del producto: /p/dona-rosa/galletas-de-avena
   const { slug, producto } = useParams();
@@ -79,15 +92,23 @@ export default function Producto() {
     setAviso('ok');
   };
   return (
+    <>
     <Marco>
-      <Foto>{p.foto ? <Imagen src={p.foto} alt={p.nombre} /> : <Icono carpeta="svg-categorias" nombre={p.categoria.icono} tam={240} />}</Foto>
+      {/* Galería: hasta 5 fotos (la principal primero). Sin fotos, el dibujo de la categoría */}
+      <GaleriaFotos fotos={p.fotos?.length ? p.fotos : (p.foto ? [p.foto] : [])} alt={p.nombre}
+        Respaldo={() => <Foto><Icono carpeta="svg-categorias" nombre={p.categoria.icono} tam={240} /></Foto>} />
       <Info>
         <Link to={`/buscar?categoria=${p.categoria.slug}`} style={{ color: 'var(--color-primario)', fontWeight: 600 }}>{p.categoria.nombre}</Link>
-        <h1>{p.nombre}</h1>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, justifyContent: 'space-between' }}>
+          <h1>{p.nombre}</h1>
+          <BotonFavorito id={p.id} nombre={p.nombre} tam={24} />
+        </div>
         <Link className="pa" to={`/p/${p.pasteleria.slug}`}>
           <Icono nombre="tienda" tam={20} />{p.pasteleria.nombre}{p.pasteleria.verificada && <Verificado />}
         </Link>
         <Estrellas promedio={p.pasteleria.promedio} total={p.pasteleria.totalResenas} id="det" />
+        {/* Si la pastelería está pausada o cierra pronto, se avisa antes de elegir */}
+        <AvisoPasteleria disponibilidad={p.disponibilidad} />
         <div className="chips">
           {p.vegano && <Chip tipo="vegano">Vegano</Chip>}
           {p.sinGluten && <Chip tipo="aviso">Sin gluten</Chip>}
@@ -125,7 +146,10 @@ export default function Producto() {
             </select>
           </label>
         </div>
-        <Boton grande onClick={() => alAgregar()}><Icono nombre="carrito" tam={20} />Agregar al carrito</Boton>
+        {/* Pausada: no se puede agregar (el servidor igual lo rechaza al pagar) */}
+        <Boton grande onClick={() => alAgregar()} disabled={!!p.disponibilidad?.pausada}>
+          <Icono nombre="carrito" tam={20} />{p.disponibilidad?.pausada ? 'No disponible por ahora' : 'Agregar al carrito'}
+        </Boton>
         {p.personalizable && <Boton grande variante="contorno" as={Link} to="/armador">Armar a mi gusto</Boton>}
         {aviso === 'ok' && <p role="status" style={{ margin: 0 }}>Agregado al carrito. <Link to="/carrito" style={{ color: 'var(--color-primario)', fontWeight: 600 }}>Ver carrito</Link></p>}
 
@@ -140,5 +164,16 @@ export default function Producto() {
         </Modal>
       </Info>
     </Marco>
+
+    {/* Opiniones de este producto */}
+    <Seccion aria-labelledby="t-opiniones">
+      <div className="titulo"><h2 id="t-opiniones">Opiniones</h2></div>
+      <ResenasProducto r={p.resenas} />
+    </Seccion>
+
+    {/* Carrusel con más de la misma pastelería, y abajo los parecidos de otras pastelerías */}
+    <MasDeLaPasteleria key={`mas-${p.id}`} p={p} Seccion={Seccion} />
+    <ProductosSimilares p={p} Seccion={Seccion} />
+    </>
   );
 }

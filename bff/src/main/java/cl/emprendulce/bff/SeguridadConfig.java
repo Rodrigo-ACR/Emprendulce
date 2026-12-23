@@ -31,12 +31,14 @@ public class SeguridadConfig {
         "/api/catalogo/alergenos",
         "/api/catalogo/productos",
         "/api/catalogo/productos/*",
+        "/api/catalogo/productos/*/*",      // más de la pastelería y productos similares
         "/api/catalogo/packs",
         "/api/pastelerias",
         "/api/pastelerias/*",
         "/api/pastelerias/*/productos/*",   // detalle de producto por su dirección legible
         "/api/archivos/productos/**",
         "/api/archivos/pastelerias/**",
+        "/api/archivos/sitio/**",           // imagen del banner de la portada
         "/api/bff/inicio",
     };
 

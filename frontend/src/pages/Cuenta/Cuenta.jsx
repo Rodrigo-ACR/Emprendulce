@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import styled from 'styled-components';
 import Boton from '../../components/Boton/Boton.jsx';
 import Chip from '../../components/Chip/Chip.jsx';
@@ -10,6 +10,8 @@ import { useSesion } from '../../hooks/useSesion.jsx';
 import { miCuenta } from '../../services/bff.js';
 import { api } from '../../services/api.js';
 import { pesos } from '../../utils/formato.js';
+import MisDatos from './MisDatos.jsx';
+import MisFavoritos from './MisFavoritos.jsx';
 
 const Marco = styled.div`
   max-width: 860px;
@@ -38,7 +40,14 @@ const ESTADOS = { pagado: 'Pagado', aceptado: 'Aceptado', preparando: 'Preparand
 export default function Cuenta() {
   const { usuario, salir, actualizarUsuario } = useSesion();
   const ir = useNavigate();
-  const [pestana, setPestana] = useState('pedidos');
+  // La pestaña puede venir en la dirección (por ejemplo /cuenta?pestana=favoritos, desde el menú de arriba)
+  const [params] = useSearchParams();
+  const [pestana, setPestana] = useState(['pedidos', 'favoritos', 'datos', 'seguridad'].includes(params.get('pestana')) ? params.get('pestana') : 'pedidos');
+  // Si cambia la dirección estando ya en Mi cuenta (otro clic en el menú), cambia la pestaña también
+  useEffect(() => {
+    const p = params.get('pestana');
+    if (['pedidos', 'favoritos', 'datos', 'seguridad'].includes(p)) setPestana(p);
+  }, [params]);
   // Una sola llamada al BFF: mis datos, mis pedidos y mi postulación
   const cuenta = useDatos(() => miCuenta(), []);
   const pedidos = { datos: cuenta.datos?.pedidos, cargando: cuenta.cargando, error: cuenta.error || (cuenta.datos && !cuenta.datos.pedidos ? true : null), recargar: cuenta.recargar };
@@ -66,8 +75,15 @@ export default function Cuenta() {
       <h1>Hola, {usuario.nombre.split(' ')[0]}</h1>
       <div className="pestanas" role="tablist">
         <button role="tab" aria-selected={pestana === 'pedidos'} onClick={() => setPestana('pedidos')}>Mis pedidos</button>
+        <button role="tab" aria-selected={pestana === 'favoritos'} onClick={() => setPestana('favoritos')}>Favoritos</button>
+        <button role="tab" aria-selected={pestana === 'datos'} onClick={() => setPestana('datos')}>Mis datos</button>
         <button role="tab" aria-selected={pestana === 'seguridad'} onClick={() => setPestana('seguridad')}>Seguridad</button>
       </div>
+
+      {/* Mis datos: nombre, RUT, celular, correo y direcciones guardadas */}
+      {pestana === 'datos' && <div role="tabpanel"><MisDatos /></div>}
+      {/* Favoritos: los productos guardados con el corazón */}
+      {pestana === 'favoritos' && <div role="tabpanel"><MisFavoritos /></div>}
 
       {pestana === 'pedidos' && (
         <div className="caja" role="tabpanel">

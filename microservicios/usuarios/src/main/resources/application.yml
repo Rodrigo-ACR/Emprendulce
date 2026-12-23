@@ -27,6 +27,8 @@ spring:
     producer:
       properties:
         max.block.ms: 3000      # si Kafka está caído, no congela la petición
+    consumer:
+      auto-offset-reset: earliest   # si Usuarios estaba apagado, al volver procesa lo que se perdió
   security:
     oauth2:
       resourceserver:
@@ -37,6 +39,10 @@ spring:
           audiences: ${FIREBASE_PROJECT_ID}
 
 emprendulce:
+  # Claves para cifrar RUT, teléfono y direcciones (32 bytes en base64 cada una, vienen del .env)
+  cifrado:
+    clave: ${CLAVE_DATOS:}
+    clave-huellas: ${CLAVE_HUELLAS:}
   dos-pasos:
     secreto: ${CODIGO_SECRETO}          # para el hash de los códigos (mínimo 32 caracteres)
     duracion-codigo: 10m
@@ -48,6 +54,7 @@ emprendulce:
     dispositivo-confiable: 30d
   kafka:
     tema-seguridad: seguridad.eventos
+    tema-postulaciones: postulaciones.eventos
 
 management:
   endpoints:

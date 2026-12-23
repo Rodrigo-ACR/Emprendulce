@@ -49,3 +49,29 @@ mvn test
 ```
 
 Usan el perfil `prueba` (Postgres y Redis locales) y fotos de ejemplo en `src/test/resources/fotos`: una con datos de cámara, una PNG, una muy chica, una animada y una falsa.
+
+## Guardar en Supabase Storage (opcional)
+
+Si el `.env` trae `SUPABASE_URL` y `SUPABASE_CLAVE_SECRETA`, los archivos se guardan en Supabase en vez del disco.
+Si faltan, todo sigue en la carpeta `archivos` como siempre. Al partir, el log dice dónde está guardando:
+`Archivos guardados en: Supabase Storage (...)` o `Archivos guardados en: disco (...)`.
+
+| Qué | Bucket | Cómo se ve |
+|---|---|---|
+| Fotos de productos, pastelerías y banners | `fotos` (público) | La web pide `/api/archivos/...` y este servicio responde con una redirección a Supabase |
+| Documentos y fotos de postulaciones | `postulaciones` (privado, sin políticas) | Nunca hay enlace: este servicio revisa que sea el admin, lo descarga con la clave secreta y se lo entrega |
+
+- La clave secreta solo la tiene este servicio (nunca va al frontend ni a Git).
+- La URL tiene que ser `https://<proyecto>.supabase.co`; si no, se usa el disco (así la clave no se manda a otro sitio).
+- `banners.json`, `ajuste.json` y el puntero `actual` de la portada se quedan en el disco (son datos chicos de configuración).
+- Caddy permite imágenes de `https://*.supabase.co`.
+
+### Pasar las fotos que ya tienes a Supabase (una vez)
+
+```powershell
+docker compose run --rm -e SUBIR_A_SUPABASE=si archivos
+```
+
+Copia todo lo de la carpeta `archivos` a los buckets y se apaga solo. Al final dice cuántos copió, cuántos ya estaban
+y cuántos tuvieron error. Se puede correr de nuevo sin problema: lo que ya está arriba se salta.
+Las direcciones guardadas en la base no cambian (siguen siendo `/api/archivos/...`), así que no hay que tocar nada más.

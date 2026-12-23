@@ -60,6 +60,19 @@ public class CatalogoControlador {
         return repo.detalle(id).orElseThrow(() -> new ErrorNegocio(HttpStatus.NOT_FOUND, "Ese producto no existe o ya no está disponible."));
     }
 
+    /** Otros productos de la misma pastelería, para el carrusel de la página del producto. */
+    @GetMapping("/catalogo/productos/{id}/de-la-pasteleria")
+    public List<TarjetaProducto> deLaPasteleria(@PathVariable UUID id) {
+        return repo.deLaMismaPasteleria(id);
+    }
+
+    /** Productos parecidos (misma categoría, otras pastelerías), por páginas para el botón "Ver más". */
+    @GetMapping("/catalogo/productos/{id}/similares")
+    public Pagina similares(@PathVariable UUID id, @RequestParam(defaultValue = "0") int pagina,
+                            @RequestParam(defaultValue = "4") int tamano) {
+        return repo.similares(id, pagina, tamano);
+    }
+
     /**
      * Detalle de un producto por su dirección legible, sin id: /pastelerias/dona-rosa/productos/galletas-de-avena.
      * Los nombres cortos solo pueden traer minúsculas, números y guiones.
@@ -86,6 +99,16 @@ public class CatalogoControlador {
     public List<TarjetaPasteleria> pastelerias(@RequestParam(required = false) Double lat, @RequestParam(required = false) Double lng,
                                                @RequestParam(required = false) Double km) {
         return repo.pastelerias(lat, lng, km);
+    }
+
+    /**
+     * Vitrinas de la portada: cada pastelería con hasta 3 productos, la "del momento" primero.
+     * Con lat y lng muestra solo las cercanas (máximo 50 km) ordenadas por distancia.
+     */
+    @GetMapping("/catalogo/vitrinas")
+    public List<Vitrina> vitrinas(@RequestParam(required = false) Double lat, @RequestParam(required = false) Double lng,
+                                  @RequestParam(required = false) Double km) {
+        return repo.vitrinas(lat, lng, km);
     }
 
     /** Perfil público de una pastelería por su dirección corta (emprendulce.cl/p/dona-rosa). */

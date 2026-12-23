@@ -13,3 +13,7 @@ spring:
         jwt:
           issuer-uri: https://securetoken.google.com/proyecto-prueba
           audiences: proyecto-prueba
+emprendulce:
+  cifrado:   # claves de prueba (solo para las pruebas)
+    clave: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+    clave-huellas: ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=

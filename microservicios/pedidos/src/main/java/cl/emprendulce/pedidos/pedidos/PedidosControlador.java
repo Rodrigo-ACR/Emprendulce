@@ -46,6 +46,12 @@ public class PedidosControlador {
         return pedidos.tablero(p);
     }
 
+    /** Resumen del panel: pedidos de ahora, por día, lo más pedido y próximas entregas (sin montos). */
+    @GetMapping("/panel/resumen")
+    public Map<String, Object> resumen(@RequestAttribute(Persona.ATRIBUTO) Persona p) {
+        return pedidos.resumen(p);
+    }
+
     /** La pastelería ve cuánto tiempo tiene para aceptar pedidos. */
     @GetMapping("/panel/ajustes")
     public Map<String, Object> ajustes(@RequestAttribute(Persona.ATRIBUTO) Persona p) {
@@ -62,8 +68,15 @@ public class PedidosControlador {
     @PatchMapping("/panel/{codigo}/estado")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void cambiar(@RequestAttribute(Persona.ATRIBUTO) Persona p, @PathVariable String codigo, @Valid @RequestBody CambioEstado c) {
-        String antes = pedidos.cambiarEstado(p, codigo, c.estado());
+        String antes = pedidos.cambiarEstado(p, codigo, c.estado(), c.motivo());
         if ("cancelado".equals(c.estado()) && "pagado".equals(antes)) pagos.reembolsar(codigo);
+    }
+
+    /** La clienta opina de su pedido entregado: { "estrellas": 5, "texto": "...", "productoId": "..." }. */
+    @PostMapping("/{codigo}/resena")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Map<String, Object> opinar(@RequestAttribute(Persona.ATRIBUTO) Persona p, @PathVariable String codigo, @Valid @RequestBody NuevaResena r) {
+        return pedidos.opinar(p, codigo, r);
     }
 
     /** Detalle (clienta dueña o pastelería que lo recibe). */

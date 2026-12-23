@@ -5,14 +5,16 @@ Aunque el BFF ya revisó el token, Miga lo vuelve a revisar (si alguien llegara 
 igual no entra):
 1. Verifica la firma del token de Firebase con las llaves públicas de Google.
 2. Revisa que ese ingreso haya pasado por Usuarios (la marca de los dos pasos en Redis).
-3. Busca a la persona en PostgreSQL: su nombre, su rol y su pastelería si tiene.
+3. Lee quién es la persona desde Redis (ed:persona:<uid>, lo deja Usuarios al iniciar sesión):
+   su nombre, su rol y su pastelería si tiene. Ya no lee la tabla de usuarios.
 """
+import json
 from dataclasses import dataclass
 
 import jwt
 from fastapi import HTTPException, Request
 
-from .bd import cache, postgres
+from .bd import cache
 from .config import config
 
 # Cliente que baja y guarda las llaves públicas de Google (las renueva solo)
@@ -58,15 +60,27 @@ def persona_actual(request: Request) -> Persona:
         _negar(401, "Falta la verificación en dos pasos.")
     nivel = nivel.decode() if isinstance(nivel, bytes) else nivel
 
-    # 3. ¿Quién es?
-    with postgres().connection() as c:
-        fila = c.execute("""
-            select u.id::text, u.nombre, u.rol::text, pa.id::text
-            from usuarios u left join pastelerias pa on pa.usuario_id = u.id
-            where u.firebase_uid = %s and u.eliminado_en is null""", (datos["sub"],)).fetchone()
-    if not fila:
-        _negar(404, "Completa tu registro para hablar con Miga.")
-    # 4. Pastelerías y admin siempre necesitan el código: una marca "directo" (de cuando era clienta) no sirve
-    if fila[2] in ("pasteleria", "admin") and nivel not in ("codigo", "dispositivo"):
+    # 3. ¿Quién es? Usuarios dejó sus datos en Redis; si no están o vienen dañados, que vuelva a entrar
+    persona = _leer_persona(datos["sub"])
+    if persona is None:
         _negar(401, "Falta la verificación en dos pasos.")
-    return Persona(id=fila[0], nombre=fila[1], rol=fila[2], pasteleria_id=fila[3], token=token)
+    # 4. Pastelerías y admin siempre necesitan el código: una marca "directo" (de cuando era clienta) no sirve
+    if persona["rol"] in ("pasteleria", "admin") and nivel not in ("codigo", "dispositivo"):
+        _negar(401, "Falta la verificación en dos pasos.")
+    return Persona(id=persona["id"], nombre=persona["nombre"], rol=persona["rol"],
+                   pasteleria_id=persona.get("pasteleriaId"), token=token)
+
+
+def _leer_persona(uid: str) -> dict | None:
+    """Lee ed:persona:<uid> de Redis. Devuelve None si no existe o si le falta algo (nunca adivina)."""
+    valor = cache().get(f"ed:persona:{uid}")
+    if valor is None:
+        return None
+    try:
+        # Esta parte convierte el JSON y revisa que traiga los campos que se usan
+        p = json.loads(valor)
+        if not isinstance(p, dict) or not all(isinstance(p.get(k), str) for k in ("id", "nombre", "rol")):
+            return None
+        return p
+    except (ValueError, TypeError):
+        return None

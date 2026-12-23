@@ -29,11 +29,14 @@ const PanelProductos = lazy(() => import('./pages/panel/PanelProductos.jsx'));
 const ProductoFormulario = lazy(() => import('./pages/panel/ProductoFormulario.jsx'));
 const PanelInventario = lazy(() => import('./pages/panel/PanelInventario.jsx'));
 const PanelTienda = lazy(() => import('./pages/panel/PanelTienda.jsx'));
+const PanelResenas = lazy(() => import('./pages/panel/PanelResenas.jsx'));
+const PanelPacks = lazy(() => import('./pages/panel/PanelPacks.jsx'));
 const AdminResumen = lazy(() => import('./pages/admin/AdminResumen.jsx'));
 const AdminPostulaciones = lazy(() => import('./pages/admin/AdminPostulaciones.jsx'));
 const AdminPastelerias = lazy(() => import('./pages/admin/AdminPastelerias.jsx'));
 const AdminResenas = lazy(() => import('./pages/admin/AdminResenas.jsx'));
 const AdminReportes = lazy(() => import('./pages/admin/AdminReportes.jsx'));
+const AdminPortada = lazy(() => import('./pages/admin/AdminPortada.jsx'));
 
 // Mapa de rutas de la web: qué página se muestra en cada dirección.
 // Suspense muestra "Calentando el horno..." mientras se descarga la página pedida.
@@ -76,6 +79,8 @@ export default function App() {
             <Route path="productos/:id" element={<ProductoFormulario />} />
             <Route path="inventario" element={<PanelInventario />} />
             <Route path="tienda" element={<PanelTienda />} />
+            <Route path="resenas" element={<PanelResenas />} />
+            <Route path="packs" element={<PanelPacks />} />
           </Route>
         </Route>
 
@@ -87,6 +92,7 @@ export default function App() {
             <Route path="pastelerias" element={<AdminPastelerias />} />
             <Route path="reportes" element={<AdminReportes />} />
             <Route path="resenas" element={<AdminResenas />} />
+            <Route path="portada" element={<AdminPortada />} />
           </Route>
         </Route>
       </Routes>

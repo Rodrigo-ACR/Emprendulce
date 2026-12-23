@@ -31,7 +31,15 @@ public final class Formularios {
             @Size(max = 300) String nota,
             @Size(max = 120) String alergia) {}
 
-    public record CambioEstado(@NotBlank String estado) {}
+    /** Cambio de estado. motivo: obligatorio al rechazar (lo ve la clienta), hasta 200 letras. */
+    public record CambioEstado(@NotBlank String estado,
+                               @Size(max = 200, message = "El motivo puede tener hasta 200 letras") String motivo) {}
+
+    /** Reseña de la clienta: estrellas 1 a 5, texto opcional (hasta 600) y el producto del pedido que reseña (opcional). */
+    public record NuevaResena(
+            @NotNull(message = "Elige de 1 a 5 estrellas") @Min(value = 1, message = "Elige de 1 a 5 estrellas") @Max(value = 5, message = "Elige de 1 a 5 estrellas") Integer estrellas,
+            @Size(max = 600, message = "La opinión puede tener hasta 600 letras") String texto,
+            UUID productoId) {}
 
     /** Tiempo que la pastelería se da para aceptar pedidos (solo los valores permitidos). */
     public record Ajustes(@NotNull(message = "Elige un tiempo") Integer minutosAceptar) {}
