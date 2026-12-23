@@ -36,3 +36,6 @@ export const eliminarProducto = (id) => api(`/catalogo/panel/productos/${encodeU
 // Mi tienda (panel de la pastelería)
 export const leerMiTienda = () => api('/catalogo/panel/tienda');
 export const guardarMiTienda = (datos) => api('/catalogo/panel/tienda', { metodo: 'PUT', cuerpo: datos });
+// Días cerrados (vacaciones, feriados): se agregan y borran al tiro; devuelven la tienda actualizada
+export const agregarDiaCerrado = (datos) => api('/catalogo/panel/tienda/cerrados', { metodo: 'POST', cuerpo: datos });
+export const borrarDiaCerrado = (id) => api(`/catalogo/panel/tienda/cerrados/${encodeURIComponent(id)}`, { metodo: 'DELETE' });

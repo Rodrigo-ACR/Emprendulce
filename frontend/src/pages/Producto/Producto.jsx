@@ -17,6 +17,7 @@ import ResenasProducto from '../../components/ResenasProducto/ResenasProducto.js
 import GaleriaFotos from '../../components/GaleriaFotos/GaleriaFotos.jsx';
 import MasDeLaPasteleria from './MasDeLaPasteleria.jsx';
 import ProductosSimilares from './ProductosSimilares.jsx';
+import AvisoPasteleria from '../../components/AvisoPasteleria/AvisoPasteleria.jsx';
 
 const Marco = styled.div`
   display: grid;
@@ -102,6 +103,8 @@ export default function Producto() {
           <Icono nombre="tienda" tam={20} />{p.pasteleria.nombre}{p.pasteleria.verificada && <Verificado />}
         </Link>
         <Estrellas promedio={p.pasteleria.promedio} total={p.pasteleria.totalResenas} id="det" />
+        {/* Si la pastelería está pausada o cierra pronto, se avisa antes de elegir */}
+        <AvisoPasteleria disponibilidad={p.disponibilidad} />
         <div className="chips">
           {p.vegano && <Chip tipo="vegano">Vegano</Chip>}
           {p.sinGluten && <Chip tipo="aviso">Sin gluten</Chip>}
@@ -139,7 +142,10 @@ export default function Producto() {
             </select>
           </label>
         </div>
-        <Boton grande onClick={() => alAgregar()}><Icono nombre="carrito" tam={20} />Agregar al carrito</Boton>
+        {/* Pausada: no se puede agregar (el servidor igual lo rechaza al pagar) */}
+        <Boton grande onClick={() => alAgregar()} disabled={!!p.disponibilidad?.pausada}>
+          <Icono nombre="carrito" tam={20} />{p.disponibilidad?.pausada ? 'No disponible por ahora' : 'Agregar al carrito'}
+        </Boton>
         {p.personalizable && <Boton grande variante="contorno" as={Link} to="/armador">Armar a mi gusto</Boton>}
         {aviso === 'ok' && <p role="status" style={{ margin: 0 }}>Agregado al carrito. <Link to="/carrito" style={{ color: 'var(--color-primario)', fontWeight: 600 }}>Ver carrito</Link></p>}
 

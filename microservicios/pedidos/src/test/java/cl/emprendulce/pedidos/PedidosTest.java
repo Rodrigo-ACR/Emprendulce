@@ -66,7 +66,7 @@ class PedidosTest {
     static String pedido(String items, String tipo, String extra, int horas) {
         return """
             {"items":[%s],"tipoEntrega":"%s",%s"entrega":"%s","nota":"prueba automatica","alergia":"Frutos <b>secos</b>"}"""
-            .formatted(items, tipo, extra, OffsetDateTime.now().plusHours(horas));
+            .formatted(items, tipo, extra, diaQueAtiende(OffsetDateTime.now().plusHours(horas)));
     }
     static final String ITEMS = "{\"tamanoId\":\"00000000-0000-0000-0000-0000000000e1\",\"cantidad\":1,\"textoTorta\":\"Feliz cumple \\\"Tomi\\\"\"},"
             + "{\"tamanoId\":\"00000000-0000-0000-0000-0000000000e4\",\"cantidad\":2}";
@@ -357,6 +357,50 @@ class PedidosTest {
                .andExpect(jsonPath("$.mensaje", containsString("despacha hasta")));
         } finally {
             db.update("update emprendulce.direcciones set ubicacion = ST_MakePoint(-70.5752, -33.611)::geography where id = '00000000-0000-0000-0000-0000000000d1'");
+        }
+    }
+
+    /** Las pastelerías de prueba no atienden los domingos: si la fecha cae domingo, se corre al lunes. */
+    static OffsetDateTime diaQueAtiende(OffsetDateTime f) {
+        var chile = java.time.ZoneId.of("America/Santiago");
+        while (f.atZoneSameInstant(chile).getDayOfWeek() == java.time.DayOfWeek.SUNDAY) f = f.plusDays(1);
+        return f;
+    }
+
+    @Test @Order(90)
+    void noSePidePausadaNiEnDiasCerrados() throws Exception {
+        String rosa = "00000000-0000-0000-0000-0000000000b1";
+        var chile = java.time.ZoneId.of("America/Santiago");
+        // Un día de semana a unos 4 días (con hora de mediodía en Chile)
+        var dia = diaQueAtiende(OffsetDateTime.now().plusDays(4)).atZoneSameInstant(chile).toLocalDate();
+        var entrega = dia.atTime(12, 0).atZone(chile).toOffsetDateTime();
+        var tamano = db.queryForObject("""
+                select t.id::text from emprendulce.tamanos_producto t join emprendulce.productos p on p.id = t.producto_id
+                where p.pasteleria_id = ?::uuid and p.visible and p.eliminado_en is null and p.dias_anticipo <= 3 limit 1""", String.class, rosa);
+        String cuerpo = """
+            {"items":[{"tamanoId":"%s","cantidad":1}],"tipoEntrega":"retiro","entrega":"%s"}""".formatted(tamano, entrega);
+        try {
+            // 1. Período cerrado que incluye ese día
+            db.update("insert into emprendulce.dias_cerrados (pasteleria_id, desde, hasta, motivo) values (?::uuid, ?, ?, 'Vacaciones')", rosa, dia.minusDays(1), dia);
+            mvc.perform(post("/pedidos").with(como("fb-camila-003")).contentType(MediaType.APPLICATION_JSON).content(cuerpo))
+               .andExpect(status().isBadRequest())
+               .andExpect(jsonPath("$.mensaje").value("La pastelería está cerrada ese día (Vacaciones). Elige otra fecha."));
+            db.update("delete from emprendulce.dias_cerrados where pasteleria_id = ?::uuid", rosa);
+            // 2. Pausada
+            db.update("update emprendulce.pastelerias set pausada = true where id = ?::uuid", rosa);
+            mvc.perform(post("/pedidos").with(como("fb-camila-003")).contentType(MediaType.APPLICATION_JSON).content(cuerpo))
+               .andExpect(status().isConflict())
+               .andExpect(jsonPath("$.mensaje").value("Esta pastelería no está recibiendo pedidos por ahora."));
+            db.update("update emprendulce.pastelerias set pausada = false where id = ?::uuid", rosa);
+            // 3. Domingo (no atiende)
+            var domingo = dia.with(java.time.temporal.TemporalAdjusters.next(java.time.DayOfWeek.SUNDAY)).atTime(12, 0).atZone(chile).toOffsetDateTime();
+            mvc.perform(post("/pedidos").with(como("fb-camila-003")).contentType(MediaType.APPLICATION_JSON)
+                    .content(cuerpo.replace(entrega.toString(), domingo.toString())))
+               .andExpect(status().isBadRequest())
+               .andExpect(jsonPath("$.mensaje").value("La pastelería no atiende ese día de la semana. Elige otra fecha."));
+        } finally {
+            db.update("delete from emprendulce.dias_cerrados where pasteleria_id = ?::uuid", rosa);
+            db.update("update emprendulce.pastelerias set pausada = false where id = ?::uuid", rosa);
         }
     }
 }

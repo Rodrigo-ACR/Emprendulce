@@ -4,6 +4,7 @@ import cl.emprendulce.pedidos.comun.ErrorNegocio;
 import cl.emprendulce.pedidos.comun.Eventos;
 import cl.emprendulce.pedidos.comun.Persona;
 import cl.emprendulce.pedidos.pedidos.Formularios.*;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.*;
 import org.springframework.http.HttpStatus;
@@ -36,6 +37,38 @@ public class Pedidos {
     }
 
     public record Creado(String id, String codigo, int total) {}
+
+    /**
+     * Revisa que la pastelería reciba el pedido para ese día (hora de Chile):
+     * 1. Que no esté pausada.
+     * 2. Que ese día no esté dentro de un período cerrado (vacaciones, feriado).
+     * 3. Si tiene horarios, que ese día de la semana atienda.
+     */
+    private void revisarDisponibilidad(UUID pasteleria, OffsetDateTime entrega) {
+        var p = new MapSqlParameterSource("pa", pasteleria)
+                .addValue("dia", entrega.atZoneSameInstant(java.time.ZoneId.of("America/Santiago")).toLocalDate());
+        // 1. Pausada
+        Boolean pausada = db.queryForObject("select pausada from emprendulce.pastelerias where id = :pa", p, Boolean.class);
+        if (Boolean.TRUE.equals(pausada)) {
+            throw new ErrorNegocio(HttpStatus.CONFLICT, "Esta pastelería no está recibiendo pedidos por ahora.");
+        }
+        // 2. Período cerrado
+        List<String> motivos = db.queryForList("""
+                select coalesce(motivo, '') from emprendulce.dias_cerrados
+                where pasteleria_id = :pa and :dia between desde and hasta limit 1""", p, String.class);
+        if (!motivos.isEmpty()) {
+            String m = motivos.get(0).isEmpty() ? "" : " (" + motivos.get(0) + ")";
+            throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "La pastelería está cerrada ese día" + m + ". Elige otra fecha.");
+        }
+        // 3. Día de la semana (0 domingo ... 6 sábado, como en la base)
+        int dia = ((LocalDate) p.getValue("dia")).getDayOfWeek().getValue() % 7;
+        Integer conHorario = db.queryForObject("select count(*) from emprendulce.horarios where pasteleria_id = :pa", p, Integer.class);
+        Integer eseDia = db.queryForObject("select count(*) from emprendulce.horarios where pasteleria_id = :pa and dia = :d",
+                new MapSqlParameterSource("pa", pasteleria).addValue("d", dia), Integer.class);
+        if (conHorario != null && conHorario > 0 && (eseDia == null || eseDia == 0)) {
+            throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "La pastelería no atiende ese día de la semana. Elige otra fecha.");
+        }
+    }
 
     /** Fila de un tamaño con su producto, para revisar el carrito contra la base. */
     private record Linea(UUID tamano, UUID producto, UUID pasteleria, String nombre, int precio, int diasAnticipo) {}
@@ -80,6 +113,7 @@ public class Pedidos {
                     ? "Este pedido se hace con " + anticipo + " días de anticipación." : "Elige una hora desde 2 horas más.");
         }
         if (f.entrega().isAfter(ahora.plusDays(30))) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Puedes pedir hasta con 30 días de anticipación.");
+        revisarDisponibilidad(pasteleria, f.entrega());
 
         // 3. Dirección (solo despacho)
         UUID direccion = null;

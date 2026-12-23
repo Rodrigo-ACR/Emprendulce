@@ -106,7 +106,43 @@ public class CatalogoRepositorio {
         Object[] f = filas.get(0);
         return Optional.of(new DetalleProducto(id.toString(), (String) f[0], (String) f[9], (String) f[1], (String) f[2], (Categoria) f[3],
                 (boolean) f[4], (boolean) f[5], (boolean) f[6], (int) f[7], tamanos(id), alergenosDe(id), (PasteleriaResumen) f[8],
-                resenasDe(id), fotosDe(id, (String) f[2])));
+                resenasDe(id), fotosDe(id, (String) f[2]), disponibilidadDelProducto(id)));
+    }
+
+    /** Instagram y WhatsApp públicos de la pastelería ({null, null} si no tiene o falta el archivo 23). */
+    private String[] contacto(UUID pasteleria) {
+        try {
+            return db.queryForObject("select instagram, whatsapp from emprendulce.pastelerias where id = :pa", Map.of("pa", pasteleria),
+                    (r, i) -> new String[] {r.getString(1), r.getString(2)});
+        } catch (org.springframework.dao.DataAccessException e) {
+            return new String[] {null, null};
+        }
+    }
+
+    /** Disponibilidad de la pastelería de un producto (para avisar en la página del producto). */
+    private Disponibilidad disponibilidadDelProducto(UUID producto) {
+        UUID pa = db.queryForObject("select pasteleria_id from emprendulce.productos where id = :id", Map.of("id", producto), UUID.class);
+        return disponibilidad(pa);
+    }
+
+    /**
+     * Si la pastelería está pausada y sus próximos días cerrados (de hoy en adelante, hora de Chile).
+     * Si la base todavía no tiene el archivo 23, responde "abierta" en vez de fallar.
+     */
+    public Disponibilidad disponibilidad(UUID pasteleria) {
+        try {
+            var p = new MapSqlParameterSource("pa", pasteleria);
+            Object[] pausa = db.queryForObject("select pausada, mensaje_pausa from emprendulce.pastelerias where id = :pa", p,
+                    (r, i) -> new Object[] {r.getBoolean("pausada"), r.getString("mensaje_pausa")});
+            List<DiaCerrado> cerrados = db.query("""
+                    select desde::text, hasta::text, motivo from emprendulce.dias_cerrados
+                    where pasteleria_id = :pa and hasta >= (now() at time zone 'America/Santiago')::date
+                    order by desde limit 5""", p, (r, i) -> new DiaCerrado(r.getString(1), r.getString(2), r.getString(3)));
+            return new Disponibilidad((boolean) pausa[0], (String) pausa[1], cerrados);
+        } catch (org.springframework.dao.DataAccessException e) {
+            log.warn("No se pudo leer la disponibilidad (¿falta el archivo 23?): {}", e.getMessage());
+            return new Disponibilidad(false, null, List.of());
+        }
     }
 
     /**
@@ -251,10 +287,11 @@ public class CatalogoRepositorio {
 
         double prom = (double) f[9];
         int total = (int) f[10];
+        String[] contacto = contacto(id);   // Instagram y WhatsApp
         return Optional.of(new PerfilPasteleria((String) f[1], slug, (String) f[2], (String) f[3], (String) f[4], (String) f[5],
                 (String) f[6], (String) f[7], (boolean) f[8], prom, total, Estrellas.color(prom, total), (String) f[11], (int) f[12],
                 (Double) f[13], (Double) f[14], horarios, productos, resenas, f[15] == null ? "chef-mujer" : avatar((String) f[15]),
-                colores((String) f[16])));
+                colores((String) f[16]), contacto[0], contacto[1], disponibilidad(id)));
     }
 
     /**

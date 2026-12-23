@@ -27,4 +27,17 @@ public class TiendaControlador {
                                       @RequestAttribute(FiltroPanel.UID) String uid, @Valid @RequestBody TiendaForm f) {
         return tienda.guardar(pasteleria, uid, f);
     }
+
+    /** Agrega un período cerrado: { "desde": "2027-01-10", "hasta": "2027-01-20", "motivo": "Vacaciones" }. */
+    @PostMapping("/cerrados")
+    public PanelTienda.Tienda agregarCerrado(@RequestAttribute(FiltroPanel.PASTELERIA) UUID pasteleria,
+                                             @RequestBody PanelTienda.NuevoCerrado c) {
+        return tienda.agregarCerrado(pasteleria, c);
+    }
+
+    /** Borra un período cerrado. */
+    @DeleteMapping("/cerrados/{id}")
+    public PanelTienda.Tienda borrarCerrado(@RequestAttribute(FiltroPanel.PASTELERIA) UUID pasteleria, @PathVariable UUID id) {
+        return tienda.borrarCerrado(pasteleria, id);
+    }
 }

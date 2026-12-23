@@ -234,6 +234,64 @@ class CatalogoTest {
         }
     }
 
+    @Test @Order(21)
+    void contactoPausaYDiasCerrados() throws Exception {
+        var rosa = token("fb-rosa-002", true);
+        var lila = token("fb-lila-005", true);
+        String base = """
+            {"historia":null,"tema":"frutilla-crema","radioDespachoKm":5,"costoDespacho":2990,
+             "horarios":[{"dia":1,"abre":"09:00","cierra":"19:00"}],
+             "instagram":"%s","whatsapp":"%s","pausada":%s,"mensajePausa":"%s"}""";
+        var horariosAntes = db.queryForList("select dia, abre, cierra from emprendulce.horarios where pasteleria_id = '00000000-0000-0000-0000-0000000000b1'");
+        try {
+            // Contacto: se limpia (sin @, link de Instagram, WhatsApp con espacios) y se ve en el perfil público
+            mvc.perform(put("/catalogo/panel/tienda").with(rosa).contentType(MediaType.APPLICATION_JSON)
+                    .content(base.formatted("https://instagram.com/dona.rosa_pasteles/", "9 1234 5678", "true", "Volvemos el lunes <b>!</b>")))
+               .andExpect(status().isOk())
+               .andExpect(jsonPath("$.instagram").value("dona.rosa_pasteles"))
+               .andExpect(jsonPath("$.whatsapp").value("+56912345678"))
+               .andExpect(jsonPath("$.pausada").value(true))
+               .andExpect(jsonPath("$.mensajePausa").value("Volvemos el lunes !"));
+            mvc.perform(get("/pastelerias/dona-rosa"))
+               .andExpect(jsonPath("$.instagram").value("dona.rosa_pasteles"))
+               .andExpect(jsonPath("$.disponibilidad.pausada").value(true));
+            // Contacto no válido
+            mvc.perform(put("/catalogo/panel/tienda").with(rosa).contentType(MediaType.APPLICATION_JSON).content(base.formatted("hola mundo", "", "false", "")))
+               .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensaje").value(org.hamcrest.Matchers.startsWith("El Instagram")));
+            mvc.perform(put("/catalogo/panel/tienda").with(rosa).contentType(MediaType.APPLICATION_JSON).content(base.formatted("", "1234", "false", "")))
+               .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensaje").value(org.hamcrest.Matchers.startsWith("Usa un WhatsApp")));
+
+            // Días cerrados: agregar, chocar, fechas malas, borrar (y otra pastelería no puede borrarlo)
+            var hoy = java.time.LocalDate.now(java.time.ZoneId.of("America/Santiago"));
+            String r = mvc.perform(post("/catalogo/panel/tienda/cerrados").with(rosa).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"desde\":\"" + hoy.plusDays(3) + "\",\"hasta\":\"" + hoy.plusDays(6) + "\",\"motivo\":\"Vacaciones\"}"))
+               .andExpect(status().isOk()).andExpect(jsonPath("$.diasCerrados", hasSize(1)))
+               .andReturn().getResponse().getContentAsString();
+            String id = JsonPath.read(r, "$.diasCerrados[0].id");
+            mvc.perform(post("/catalogo/panel/tienda/cerrados").with(rosa).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"desde\":\"" + hoy.plusDays(5) + "\",\"hasta\":\"" + hoy.plusDays(8) + "\"}"))
+               .andExpect(status().isConflict());
+            mvc.perform(post("/catalogo/panel/tienda/cerrados").with(rosa).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"desde\":\"" + hoy.minusDays(1) + "\",\"hasta\":\"" + hoy + "\"}"))
+               .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensaje").value("Elige una fecha desde hoy en adelante."));
+            mvc.perform(post("/catalogo/panel/tienda/cerrados").with(rosa).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"desde\":\"" + hoy.plusDays(1) + "\",\"hasta\":\"" + hoy.plusDays(70) + "\"}"))
+               .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensaje").value("Un período puede durar hasta 60 días."));
+            mvc.perform(post("/catalogo/panel/tienda/cerrados").with(rosa).contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"desde\":\"mañana\",\"hasta\":\"x\"}"))
+               .andExpect(status().isBadRequest());
+            mvc.perform(get("/pastelerias/dona-rosa")).andExpect(jsonPath("$.disponibilidad.cerrados[0].motivo").value("Vacaciones"));
+            mvc.perform(delete("/catalogo/panel/tienda/cerrados/" + id).with(lila)).andExpect(status().isNotFound());
+            mvc.perform(delete("/catalogo/panel/tienda/cerrados/" + id).with(rosa)).andExpect(status().isOk()).andExpect(jsonPath("$.diasCerrados", hasSize(0)));
+        } finally {
+            db.update("update emprendulce.pastelerias set instagram = null, whatsapp = null, pausada = false, mensaje_pausa = null where slug = 'dona-rosa'");
+            db.update("delete from emprendulce.dias_cerrados where pasteleria_id = '00000000-0000-0000-0000-0000000000b1'");
+            db.update("delete from emprendulce.horarios where pasteleria_id = '00000000-0000-0000-0000-0000000000b1'");
+            for (var h : horariosAntes) db.update("insert into emprendulce.horarios (pasteleria_id, dia, abre, cierra) values ('00000000-0000-0000-0000-0000000000b1', ?, ?, ?)",
+                    h.get("dia"), h.get("abre"), h.get("cierra"));
+        }
+    }
+
     @Test @Order(30)
     void direccionesSinIdYUbicacion() throws Exception {
         // El detalle se pide por los nombres cortos, sin id

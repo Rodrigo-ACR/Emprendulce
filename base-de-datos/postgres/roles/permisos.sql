@@ -60,7 +60,6 @@ GRANT USAGE ON SEQUENCE codigos_respaldo_id_seq TO ed_usuarios;
 
 -- ---------- 5. Catálogo: productos, tamaños, alérgenos, horarios y "Mi tienda" ----------
 GRANT SELECT ON usuarios, categorias, alergenos, resenas, packs_merma, pastelerias, favoritos TO ed_catalogo;
-GRANT SELECT ON producto_fotos TO ed_catalogo;   -- galería de cada producto (archivo 21)
 GRANT SELECT ON v_packs_vigentes TO ed_catalogo;
 GRANT SELECT, INSERT, UPDATE ON productos TO ed_catalogo;
 GRANT SELECT, INSERT, UPDATE, DELETE ON tamanos_producto, producto_alergenos, horarios TO ed_catalogo;
@@ -80,7 +79,6 @@ GRANT USAGE ON SEQUENCE boleta_numero, pedido_numero, pedido_estados_id_seq TO e
 -- ---------- 7. Archivos: fotos de productos y pastelerías ----------
 GRANT SELECT ON usuarios, productos, pastelerias, postulaciones TO ed_archivos;
 GRANT UPDATE (foto, actualizado_en) ON productos TO ed_archivos;
-GRANT SELECT, INSERT, UPDATE, DELETE ON producto_fotos TO ed_archivos;   -- las fotos de más de cada producto (archivo 21)
 GRANT UPDATE (foto_chef, foto_local, actualizado_en) ON pastelerias TO ed_archivos;
 
 -- ---------- 8. Postulaciones: postular y aprobar (crea la pastelería) ----------
@@ -101,3 +99,20 @@ GRANT SELECT ON usuarios, pastelerias, productos, tamanos_producto, categorias, 
 GRANT SELECT, INSERT, UPDATE, DELETE ON miga_documentos TO ed_miga;
 GRANT UPDATE (embedding) ON productos TO ed_miga;
 GRANT EXECUTE ON FUNCTION miga_buscar(VECTOR, UUID, INT) TO ed_miga;
+
+-- ---------- Tablas y columnas de archivos posteriores (21 en adelante) ----------
+-- En una instalación nueva este archivo corre antes que ellos (lo llama el archivo 12), así que aquí solo se
+-- dan si ya existen; cada archivo nuevo además da sus propios permisos al crearse.
+DO $$
+BEGIN
+    IF to_regclass('emprendulce.producto_fotos') IS NOT NULL THEN
+        GRANT SELECT ON producto_fotos TO ed_catalogo;                          -- galería de cada producto (archivo 21)
+        GRANT SELECT, INSERT, UPDATE, DELETE ON producto_fotos TO ed_archivos;  -- las fotos de más de cada producto
+    END IF;
+    IF to_regclass('emprendulce.dias_cerrados') IS NOT NULL THEN            -- archivo 23
+        GRANT UPDATE (instagram, whatsapp, pausada, mensaje_pausa) ON pastelerias TO ed_catalogo;
+        GRANT SELECT, INSERT, DELETE ON dias_cerrados TO ed_catalogo;
+        GRANT SELECT ON dias_cerrados TO ed_pedidos;    -- no acepta pedidos los días cerrados
+        GRANT SELECT ON dias_cerrados TO ed_miga;
+    END IF;
+END $$;
