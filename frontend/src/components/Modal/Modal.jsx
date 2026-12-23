@@ -15,14 +15,14 @@ const Caja = styled.div`
   border-radius: var(--radio-xl);
   box-shadow: var(--sombra-lg);
   padding: var(--esp-6);
-  width: min(460px, 100%);
+  width: min(${(p) => p.$ancho || 460}px, 100%);   /* 460 por defecto; algunas ventanas piden más (por ejemplo, el editor de banners) */
   max-height: 90vh;
   overflow: auto;
 `;
 
 // Modal accesible: se cierra con Escape o tocando afuera, y devuelve el foco al salir.
 // Ventana encima de la página.
-export default function Modal({ abierto, alCerrar, titulo, children }) {
+export default function Modal({ abierto, alCerrar, titulo, ancho, children }) {
   const caja = useRef(null);
   // La última función para cerrar se guarda aquí: así el efecto de abajo no se repite en cada letra que se escribe
   // (antes, cada vez que la página se redibujaba, el foco volvía a la ventana y se salía del campo de texto).
@@ -45,7 +45,7 @@ export default function Modal({ abierto, alCerrar, titulo, children }) {
   if (!abierto) return null;
   return (
     <Capa onMouseDown={(e) => e.target === e.currentTarget && cerrar.current()}>
-      <Caja role="dialog" aria-modal="true" aria-label={titulo} tabIndex={-1} ref={caja}>
+      <Caja role="dialog" aria-modal="true" aria-label={titulo} tabIndex={-1} ref={caja} $ancho={ancho}>
         {children}
       </Caja>
     </Capa>

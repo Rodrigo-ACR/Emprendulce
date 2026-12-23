@@ -102,7 +102,16 @@ public class CatalogoRepositorio {
         Object[] f = filas.get(0);
         return Optional.of(new DetalleProducto(id.toString(), (String) f[0], (String) f[9], (String) f[1], (String) f[2], (Categoria) f[3],
                 (boolean) f[4], (boolean) f[5], (boolean) f[6], (int) f[7], tamanos(id), alergenosDe(id), (PasteleriaResumen) f[8],
-                resenasDe(id)));
+                resenasDe(id), fotosDe(id, (String) f[2])));
+    }
+
+    /** Todas las fotos del producto para la galería: la principal primero y después las de más, en su orden. */
+    private List<String> fotosDe(UUID id, String principal) {
+        List<String> todas = new ArrayList<>();
+        if (principal != null && !principal.isBlank()) todas.add(principal);
+        todas.addAll(db.queryForList("select foto from emprendulce.producto_fotos where producto_id = :id order by orden",
+                new MapSqlParameterSource("id", id), String.class));
+        return todas;
     }
 
     /** Cuántas reseñas de un producto se muestran en su página. */

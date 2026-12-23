@@ -85,7 +85,8 @@ export default function FilaDeslizable({ etiqueta, ancho, anchoCelular, espacio,
     ? Array.from({ length: Math.ceil(tarjetas.length / filas) }, (_, i) => (
         <div className="columna" key={`col-${i}`}>{tarjetas.slice(i * filas, i * filas + filas)}</div>))
     : tarjetas;
-  const [actual, setActual] = useState(0);
+  const [actual, setActual] = useState(0);       // puntito encendido (al llegar al final, el último)
+  const [primera, setPrimera] = useState(0);     // primera tarjeta que se ve: de aquí parten las flechas
   const [puntas, setPuntas] = useState({ inicio: true, fin: false });
   const [cabe, setCabe] = useState(false);   // true si todas las tarjetas caben sin deslizar
   const [bordes, setBordes] = useState({ izq: 0, der: 0 });
@@ -120,13 +121,16 @@ export default function FilaDeslizable({ etiqueta, ancho, anchoCelular, espacio,
       if (Math.abs(h.offsetLeft - bordes.izq - inicio) < Math.abs(hijos[cerca].offsetLeft - bordes.izq - inicio)) cerca = i;
     });
     const alFinal = inicio + el.clientWidth > el.scrollWidth - 8;
+    setPrimera(cerca);
     setCabe(el.scrollWidth <= el.clientWidth + 2);   // si todo cabe, no hacen falta flechas ni puntitos
     setActual(alFinal ? hijos.length - 1 : cerca);
     setPuntas({ inicio: inicio < 8, fin: alFinal });
   }, [bordes.izq]);
   useEffect(() => { revisar(); }, [revisar, items.length, bordes.der]);
 
-  // 3. Ir a una tarjeta (con los puntitos o las flechas)
+  // 3. Ir a una tarjeta (con los puntitos o las flechas).
+  //    Las flechas se mueven desde la primera tarjeta que se ve (no desde el puntito encendido): al final de la fila
+  //    el puntito marca la última, pero hay varias a la vista, y volver "una antes de la última" no movía nada.
   const irA = (i) => {
     const el = pista.current;
     const h = el?.children[Math.max(0, Math.min(i, el.children.length - 1))];
@@ -140,14 +144,14 @@ export default function FilaDeslizable({ etiqueta, ancho, anchoCelular, espacio,
   };
   return (
     <Marco ref={marco} style={{ '--borde-izq': `${bordes.izq}px`, '--borde-der': `${bordes.der}px` }}>
-      <button type="button" className="flecha izq" onClick={() => irA(actual - 1)} disabled={puntas.inicio || cabe} aria-label="Anterior">
+      <button type="button" className="flecha izq" onClick={() => irA(primera - 1)} disabled={puntas.inicio || cabe} aria-label="Anterior">
         <Icono carpeta="svg-flechas" nombre="izquierda" tam={22} />
       </button>
       <div className="pista" ref={pista} onScroll={revisar} tabIndex={0} role="region" aria-label={etiqueta}
            style={{ ...estilo, paddingLeft: bordes.izq, paddingRight: bordes.der, scrollPaddingLeft: bordes.izq }}>
         {items}
       </div>
-      <button type="button" className="flecha der" onClick={() => irA(actual + 1)} disabled={puntas.fin || cabe} aria-label="Siguiente">
+      <button type="button" className="flecha der" onClick={() => irA(primera + 1)} disabled={puntas.fin || cabe} aria-label="Siguiente">
         <Icono carpeta="svg-flechas" nombre="derecha" tam={22} />
       </button>
       {items.length > 1 && !cabe && (

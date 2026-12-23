@@ -1,7 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import Icono from '../../components/Icono/Icono.jsx';
-import BannerPortada from '../../components/BannerPortada/BannerPortada.jsx';
+import BannerCarrusel from '../../components/BannerCarrusel/BannerCarrusel.jsx';
 import VitrinasPastelerias from '../../components/VitrinasPastelerias/VitrinasPastelerias.jsx';
 import FilaDeslizable from '../../components/FilaDeslizable/FilaDeslizable.jsx';
 import Boton from '../../components/Boton/Boton.jsx';
@@ -83,15 +83,16 @@ export default function Inicio() {
 
   return (
     <>
-      {/* Banner: la imagen la elige el admin (si no hay, se ve el dibujo de la torta) */}
-      <BannerPortada foto={d.portada?.foto} ajuste={d.portada?.ajuste}>
+      {/* Banners de arriba: los que activó el admin, en su orden (principal, pastelería del momento y propios) */}
+      <BannerCarrusel banners={d.banners?.length ? d.banners : [{ id: 'principal', tipo: 'principal', foto: d.portada?.foto, ajuste: d.portada?.ajuste }]}
+        momento={d.vitrinas?.find((v) => v.delMomento)}>
         <h1>Lo más rico de tu barrio, <em>hecho a mano</em></h1>
         <p>Tortas, kuchenes y galletas de pastelerías chicas y emprendedores de tu comuna. Lo que sobra hoy, a mitad de precio.</p>
         <div className="botones">
           <Boton grande onClick={() => ir('/buscar')}>Ver productos</Boton>
           <Boton grande variante="contorno" onClick={() => ir('/packs')}>Packs sorpresa</Boton>
         </div>
-      </BannerPortada>
+      </BannerCarrusel>
 
       {/* Categorías: cada una lleva al buscador filtrado */}
       <Seccion aria-labelledby="t-cat">

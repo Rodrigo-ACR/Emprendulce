@@ -60,6 +60,7 @@ GRANT USAGE ON SEQUENCE codigos_respaldo_id_seq TO ed_usuarios;
 
 -- ---------- 5. Catálogo: productos, tamaños, alérgenos, horarios y "Mi tienda" ----------
 GRANT SELECT ON usuarios, categorias, alergenos, resenas, packs_merma, pastelerias, favoritos TO ed_catalogo;
+GRANT SELECT ON producto_fotos TO ed_catalogo;   -- galería de cada producto (archivo 21)
 GRANT SELECT ON v_packs_vigentes TO ed_catalogo;
 GRANT SELECT, INSERT, UPDATE ON productos TO ed_catalogo;
 GRANT SELECT, INSERT, UPDATE, DELETE ON tamanos_producto, producto_alergenos, horarios TO ed_catalogo;
@@ -79,6 +80,7 @@ GRANT USAGE ON SEQUENCE boleta_numero, pedido_numero, pedido_estados_id_seq TO e
 -- ---------- 7. Archivos: fotos de productos y pastelerías ----------
 GRANT SELECT ON usuarios, productos, pastelerias, postulaciones TO ed_archivos;
 GRANT UPDATE (foto, actualizado_en) ON productos TO ed_archivos;
+GRANT SELECT, INSERT, UPDATE, DELETE ON producto_fotos TO ed_archivos;   -- las fotos de más de cada producto (archivo 21)
 GRANT UPDATE (foto_chef, foto_local, actualizado_en) ON pastelerias TO ed_archivos;
 
 -- ---------- 8. Postulaciones: postular y aprobar (crea la pastelería) ----------

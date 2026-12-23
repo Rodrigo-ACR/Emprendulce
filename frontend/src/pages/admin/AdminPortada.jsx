@@ -4,6 +4,7 @@ import Boton from '../../components/Boton/Boton.jsx';
 import Cargando from '../../components/Cargando/Cargando.jsx';
 import BannerPortada from '../../components/BannerPortada/BannerPortada.jsx';
 import Modal from '../../components/Modal/Modal.jsx';
+import AdminBanners from './AdminBanners.jsx';
 import { verPortada, subirPortada, quitarPortada, ajustarPortada } from '../../services/archivos.js';
 import { prepararFoto } from '../../utils/foto.js';
 
@@ -137,8 +138,16 @@ export default function AdminPortada() {
   return (
     <Marco>
       <div>
-        <h1>Banner de la portada</h1>
-        <p className="sub">Es lo primero que se ve al entrar a Emprendulce. La imagen va a la derecha, cortada en diagonal y difuminada hacia el texto.</p>
+        <h1>Banners de la portada</h1>
+        <p className="sub">Es lo primero que se ve al entrar a Emprendulce: un carrusel con los banners activos.</p>
+      </div>
+
+      {/* Lista de banners: activar, ordenar, crear y editar los propios */}
+      <AdminBanners />
+
+      <div>
+        <h2 style={{ fontSize: 'var(--tam-l)', margin: 0 }}>Banner principal</h2>
+        <p className="sub">"Lo más rico de tu barrio". La imagen va a la derecha, cortada en diagonal y difuminada hacia el texto.</p>
       </div>
 
       {/* Vista previa: el mismo banner que ve la gente en la portada */}
@@ -148,7 +157,7 @@ export default function AdminPortada() {
       </BannerPortada>
 
       <div className="acciones">
-        <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" onChange={elegir} aria-label="Elegir imagen del banner" />
+        <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" onChange={elegir} aria-label="Elegir imagen del banner principal" />
         <Boton onClick={() => input.current.click()} disabled={trabajando}>
           {trabajando ? 'Subiendo...' : foto ? 'Cambiar imagen' : 'Elegir imagen'}
         </Boton>

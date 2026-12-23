@@ -4,7 +4,6 @@ import Modal from '../../components/Modal/Modal.jsx';
 import { useCarrito } from '../../hooks/useCarrito.jsx';
 import styled from 'styled-components';
 import Icono from '../../components/Icono/Icono.jsx';
-import Imagen from '../../components/Imagen/Imagen.jsx';
 import Estrellas from '../../components/Estrellas/Estrellas.jsx';
 import Verificado from '../../components/Verificado/Verificado.jsx';
 import Boton from '../../components/Boton/Boton.jsx';
@@ -15,6 +14,7 @@ import { useDatos } from '../../hooks/useDatos.js';
 import { productoPorDireccion } from '../../services/catalogo.js';
 import { pesos } from '../../utils/formato.js';
 import ResenasProducto from '../../components/ResenasProducto/ResenasProducto.jsx';
+import GaleriaFotos from '../../components/GaleriaFotos/GaleriaFotos.jsx';
 import MasDeLaPasteleria from './MasDeLaPasteleria.jsx';
 import ProductosSimilares from './ProductosSimilares.jsx';
 
@@ -92,7 +92,9 @@ export default function Producto() {
   return (
     <>
     <Marco>
-      <Foto>{p.foto ? <Imagen src={p.foto} alt={p.nombre} /> : <Icono carpeta="svg-categorias" nombre={p.categoria.icono} tam={240} />}</Foto>
+      {/* Galería: hasta 5 fotos (la principal primero). Sin fotos, el dibujo de la categoría */}
+      <GaleriaFotos fotos={p.fotos?.length ? p.fotos : (p.foto ? [p.foto] : [])} alt={p.nombre}
+        Respaldo={() => <Foto><Icono carpeta="svg-categorias" nombre={p.categoria.icono} tam={240} /></Foto>} />
       <Info>
         <Link to={`/buscar?categoria=${p.categoria.slug}`} style={{ color: 'var(--color-primario)', fontWeight: 600 }}>{p.categoria.nombre}</Link>
         <h1>{p.nombre}</h1>

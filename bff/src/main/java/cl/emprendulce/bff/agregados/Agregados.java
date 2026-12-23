@@ -56,7 +56,7 @@ public class Agregados {
     }
 
     /**
-     * Portada de la web: 5 consultas a Catálogo y 1 a Archivos (la imagen del banner), en paralelo.
+     * Portada de la web: 5 consultas a Catálogo y 2 a Archivos (imagen del banner principal y lista de banners), en paralelo.
      * lat y lng (opcionales) sirven para ordenar packs y pastelerías por cercanía.
      * El navegador la puede guardar 60 segundos (es la misma para todos).
      */
@@ -65,6 +65,8 @@ public class Agregados {
         String punto = lat != null && lng != null && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? "lat=" + lat + "&lng=" + lng : "";
         return juntar(Map.of(
                 "portada", pedir(archivos, "/archivos/sitio/portada", null),
+                // Banners de arriba (los activos, en orden): principal, pastelería del momento y los propios del admin
+                "banners", pedir(archivos, "/archivos/sitio/banners", null),
                 "categorias", pedir(catalogo, "/catalogo/categorias", null),
                 "destacados", pedir(catalogo, "/catalogo/productos?orden=estrellas&tamano=8", null),
                 "packs", pedir(catalogo, "/catalogo/packs" + (punto.isEmpty() ? "" : "?" + punto), null),

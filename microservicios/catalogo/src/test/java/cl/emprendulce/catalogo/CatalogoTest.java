@@ -382,4 +382,16 @@ class CatalogoTest {
         mvc.perform(get("/catalogo/productos/00000000-0000-0000-0000-000000000abc/similares"))
            .andExpect(status().isOk()).andExpect(jsonPath("$.productos").isEmpty());
     }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional   // las fotos de prueba se deshacen al terminar
+    void detalleTraeTodasLasFotosEnOrden() throws Exception {
+        String c1 = "00000000-0000-0000-0000-0000000000c1";
+        db.update("update emprendulce.productos set foto = '/api/archivos/productos/x/principal.webp' where id = ?::uuid", c1);
+        db.update("insert into emprendulce.producto_fotos (producto_id, foto, orden) values (?::uuid, '/api/archivos/productos/x/dos.webp', 2), (?::uuid, '/api/archivos/productos/x/uno.webp', 1)", c1, c1);
+        mvc.perform(get("/catalogo/productos/" + c1)).andExpect(status().isOk())
+           .andExpect(jsonPath("$.foto").value("/api/archivos/productos/x/principal.webp"))
+           .andExpect(jsonPath("$.fotos").value(org.hamcrest.Matchers.contains(
+                   "/api/archivos/productos/x/principal.webp", "/api/archivos/productos/x/uno.webp", "/api/archivos/productos/x/dos.webp")));
+    }
 }

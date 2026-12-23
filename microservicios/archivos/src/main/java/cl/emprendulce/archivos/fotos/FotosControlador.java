@@ -5,6 +5,7 @@ import cl.emprendulce.archivos.comun.Persona;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.core.io.FileSystemResource;
@@ -59,6 +60,40 @@ public class FotosControlador {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void quitarProducto(@RequestAttribute(Persona.ATRIBUTO) Persona p, @PathVariable UUID id) {
         fotos.quitarFotoProducto(p, id);
+    }
+
+    // ---------- Galería del producto: hasta 4 fotos más ----------
+
+    /** La galería de un producto mío: { principal, fotos: [{ id, foto, orden }], maximo }. */
+    @GetMapping("/panel/productos/{id}/fotos")
+    public Map<String, Object> galeria(@RequestAttribute(Persona.ATRIBUTO) Persona p, @PathVariable UUID id) {
+        return fotos.galeria(p, id);
+    }
+
+    /** Agrega una foto (si no tiene principal, queda como principal). Devuelve la galería. */
+    @PostMapping(value = "/panel/productos/{id}/fotos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Map<String, Object> agregarFoto(@RequestAttribute(Persona.ATRIBUTO) Persona p, @PathVariable UUID id,
+                                           @RequestParam("foto") MultipartFile foto) throws IOException {
+        return fotos.agregarFoto(p, id, leer(foto));
+    }
+
+    /** Borra una de las fotos de más. Devuelve la galería. */
+    @DeleteMapping("/panel/productos/{id}/fotos/{fotoId}")
+    public Map<String, Object> borrarFoto(@RequestAttribute(Persona.ATRIBUTO) Persona p, @PathVariable UUID id, @PathVariable UUID fotoId) {
+        return fotos.borrarFoto(p, id, fotoId);
+    }
+
+    /** Ordena las fotos de más: { "ids": [...] } con todas, en el orden nuevo. Devuelve la galería. */
+    @PutMapping("/panel/productos/{id}/fotos/orden")
+    public Map<String, Object> ordenar(@RequestAttribute(Persona.ATRIBUTO) Persona p, @PathVariable UUID id,
+                                       @RequestBody Map<String, List<UUID>> cuerpo) {
+        return fotos.ordenar(p, id, cuerpo.get("ids"));
+    }
+
+    /** Deja una de las fotos de más como la principal (la de antes pasa a su lugar). Devuelve la galería. */
+    @PostMapping("/panel/productos/{id}/fotos/{fotoId}/principal")
+    public Map<String, Object> hacerPrincipal(@RequestAttribute(Persona.ATRIBUTO) Persona p, @PathVariable UUID id, @PathVariable UUID fotoId) {
+        return fotos.hacerPrincipal(p, id, fotoId);
     }
 
     /** Sube o cambia la foto de la chef (tipo=chef) o del local (tipo=local). */

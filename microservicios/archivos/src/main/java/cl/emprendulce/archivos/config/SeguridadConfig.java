@@ -27,9 +27,16 @@ public class SeguridadConfig {
                 .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                 .requestMatchers(HttpMethod.GET, "/archivos/productos/*/*", "/archivos/pastelerias/*/*").permitAll()
                 // Imagen del banner de la portada: verla es público, cambiarla es del admin
-                .requestMatchers(HttpMethod.GET, "/archivos/sitio/portada", "/archivos/sitio/portada/*").permitAll()
+                .requestMatchers(HttpMethod.GET, "/archivos/sitio/portada", "/archivos/sitio/portada/*",
+                                 "/archivos/sitio/banners", "/archivos/sitio/banners/*").permitAll()
+                // Banners de la portada (admin): crear, cambiar, ordenar, subir imagen y borrar
+                .requestMatchers(HttpMethod.POST, "/archivos/admin/banners").authenticated()
+                .requestMatchers(HttpMethod.PUT, "/archivos/admin/banners/**").authenticated()
+                .requestMatchers(HttpMethod.DELETE, "/archivos/admin/banners/*").authenticated()
                 .requestMatchers(HttpMethod.PUT, "/archivos/panel/**", "/archivos/postulacion/*", "/archivos/admin/portada", "/archivos/admin/portada/ajuste").authenticated()
-                .requestMatchers(HttpMethod.GET, "/archivos/admin/**").authenticated()
+                .requestMatchers(HttpMethod.GET, "/archivos/admin/**", "/archivos/panel/productos/*/fotos").authenticated()
+                // Galería del producto: agregar una foto y elegir la principal
+                .requestMatchers(HttpMethod.POST, "/archivos/panel/productos/*/fotos", "/archivos/panel/productos/*/fotos/*/principal").authenticated()
                 .requestMatchers(HttpMethod.DELETE, "/archivos/panel/**", "/archivos/admin/portada").authenticated()
                 .anyRequest().denyAll())
             .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()));

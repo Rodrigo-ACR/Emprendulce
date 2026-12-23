@@ -25,7 +25,8 @@ public final class Vistas {
     public record DetalleProducto(String id, String nombre, String slug, String descripcion, String foto, Categoria categoria,
                                   boolean vegano, boolean sinGluten, boolean personalizable, int diasAnticipo,
                                   List<Tamano> tamanos, List<Alergeno> alergenos, PasteleriaResumen pasteleria,
-                                  ResenasProducto resenas) {}
+                                  ResenasProducto resenas,
+                                  List<String> fotos) {}   // todas sus fotos para la galería: la principal primero (máximo 5)
 
     /** Reseñas de un producto: su promedio, cuántas tiene y las últimas (las demás quedan en el perfil de la pastelería). */
     public record ResenasProducto(double promedio, int total, String colorEstrellas, List<Resena> ultimas) {}
