@@ -30,6 +30,7 @@ const ProductoFormulario = lazy(() => import('./pages/panel/ProductoFormulario.j
 const PanelInventario = lazy(() => import('./pages/panel/PanelInventario.jsx'));
 const PanelTienda = lazy(() => import('./pages/panel/PanelTienda.jsx'));
 const PanelResenas = lazy(() => import('./pages/panel/PanelResenas.jsx'));
+const PanelPacks = lazy(() => import('./pages/panel/PanelPacks.jsx'));
 const AdminResumen = lazy(() => import('./pages/admin/AdminResumen.jsx'));
 const AdminPostulaciones = lazy(() => import('./pages/admin/AdminPostulaciones.jsx'));
 const AdminPastelerias = lazy(() => import('./pages/admin/AdminPastelerias.jsx'));
@@ -79,6 +80,7 @@ export default function App() {
             <Route path="inventario" element={<PanelInventario />} />
             <Route path="tienda" element={<PanelTienda />} />
             <Route path="resenas" element={<PanelResenas />} />
+            <Route path="packs" element={<PanelPacks />} />
           </Route>
         </Route>
 

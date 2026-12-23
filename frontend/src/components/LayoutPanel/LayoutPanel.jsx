@@ -14,6 +14,7 @@ const MENUS = {
       ['productos', 'Productos', 'tienda'],
       ['inventario', 'Inventario', 'caja'],
       ['resenas', 'Reseñas', 'favorito'],
+      ['packs', 'Packs sorpresa', 'caja'],   // solo para ver: se crean en la app
       ['tienda', 'Mi tienda', 'editar'],
     ],
     soloApp: ['Producción', 'Merma Cero', 'Ganancias'],

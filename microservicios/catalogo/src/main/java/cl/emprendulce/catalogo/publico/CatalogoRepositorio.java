@@ -451,6 +451,47 @@ public class CatalogoRepositorio {
             where pr.visible and pr.eliminado_en is null""";
     private static final String GROUP_TARJETA = " group by pr.id, c.id, pa.id";
 
+    // ---------------------------------------------------------------- Favoritos
+
+    /** Máximo de favoritos por persona (para que nadie llene la tabla). */
+    public static final int MAXIMO_FAVORITOS = 200;
+
+    /** Mis favoritos como tarjetas: solo productos visibles de pastelerías activas, los más nuevos primero. */
+    public List<TarjetaProducto> favoritos(UUID usuario) {
+        var p = new MapSqlParameterSource("u", usuario).addValue("lat", 0.0).addValue("lng", 0.0).addValue("hayPunto", false);
+        return db.query(SELECT_TARJETA + " and pr.id in (select f.producto_id from emprendulce.favoritos f where f.usuario_id = :u)"
+                + GROUP_TARJETA + " order by (select f.creado_en from emprendulce.favoritos f where f.usuario_id = :u and f.producto_id = pr.id) desc",
+                p, this::tarjeta);
+    }
+
+    /** Los ids de mis favoritos (para los corazones). */
+    public List<String> idsFavoritos(UUID usuario) {
+        return db.queryForList("select producto_id::text from emprendulce.favoritos where usuario_id = :u", Map.of("u", usuario), String.class);
+    }
+
+    /**
+     * Agrega un favorito.
+     * 1. El producto tiene que existir y verse en la tienda (si no, "no existe").
+     * 2. Máximo 200 por persona. Si ya estaba, no hace nada.
+     */
+    public void agregarFavorito(UUID usuario, UUID producto) {
+        Integer existe = db.queryForObject("""
+                select count(*) from emprendulce.productos pr join emprendulce.pastelerias pa on pa.id = pr.pasteleria_id and pa.estado = 'activa'
+                where pr.id = :p and pr.visible and pr.eliminado_en is null""", Map.of("p", producto), Integer.class);
+        if (existe == null || existe == 0) throw new cl.emprendulce.catalogo.comun.ErrorNegocio(org.springframework.http.HttpStatus.NOT_FOUND, "Ese producto no existe.");
+        Integer cuantos = db.queryForObject("select count(*) from emprendulce.favoritos where usuario_id = :u", Map.of("u", usuario), Integer.class);
+        if (cuantos != null && cuantos >= MAXIMO_FAVORITOS) {
+            throw new cl.emprendulce.catalogo.comun.ErrorNegocio(org.springframework.http.HttpStatus.BAD_REQUEST, "Puedes tener hasta 200 favoritos.");
+        }
+        db.update("insert into emprendulce.favoritos (usuario_id, producto_id) values (:u, :p) on conflict do nothing",
+                new MapSqlParameterSource("u", usuario).addValue("p", producto));
+    }
+
+    /** Quita un favorito (si no estaba, no pasa nada). */
+    public void quitarFavorito(UUID usuario, UUID producto) {
+        db.update("delete from emprendulce.favoritos where usuario_id = :u and producto_id = :p", new MapSqlParameterSource("u", usuario).addValue("p", producto));
+    }
+
     /** Convierte una fila en tarjeta de producto. */
     private TarjetaProducto tarjeta(ResultSet r, int i) throws SQLException {
         return new TarjetaProducto(r.getString("id"), r.getString("nombre"), r.getString("slug"), r.getString("foto"), r.getString("categoria"),

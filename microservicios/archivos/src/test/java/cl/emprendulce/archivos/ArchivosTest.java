@@ -70,6 +70,7 @@ class ArchivosTest {
         d.update("update emprendulce.productos set foto = null where id = ?::uuid", TORTA);
         d.update("update emprendulce.pastelerias set foto_chef = null where slug = 'dona-rosa'");
         if (Files.exists(CARPETA)) try (var s = Files.walk(CARPETA)) { s.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete()); }
+        d.update("delete from emprendulce.sitio_ajustes");   // banners y portada de prueba (viven en la base, archivo 28)
     }
 
     @Test @Order(1)
@@ -435,5 +436,22 @@ class ArchivosTest {
         json("/archivos/admin/banners/" + propio, admin, "DELETE", null, 204);
         mvc.perform(get(foto.replace("/api", ""))).andExpect(status().isNotFound());
         mvc.perform(get("/archivos/sitio/banners")).andExpect(jsonPath("$[*].id").value(org.hamcrest.Matchers.contains("principal")));
+    }
+
+    @Test @Order(99)
+    void losAjustesAntiguosDelDiscoPasanALaBase(@Autowired cl.emprendulce.archivos.sitio.AjustesSitio ajustes) throws Exception {
+        // Un "actual" antiguo en el disco (texto simple) y nada en la base
+        db.update("delete from emprendulce.sitio_ajustes where clave = 'portada.actual'");
+        Path viejo = CARPETA.resolve("sitio/portada/actual");
+        Files.createDirectories(viejo.getParent());
+        Files.writeString(viejo, "11111111-2222-3333-4444-555555555555.webp\n");
+        // Se lee del disco una vez y queda copiado en la base
+        assertThat(ajustes.leerTexto("portada.actual")).isEqualTo("11111111-2222-3333-4444-555555555555.webp");
+        assertThat(db.queryForObject("select valor #>> '{}' from emprendulce.sitio_ajustes where clave = 'portada.actual'", String.class))
+                .isEqualTo("11111111-2222-3333-4444-555555555555.webp");
+        // Quitar guarda null: el archivo antiguo ya no vuelve
+        ajustes.quitar("portada.actual", null);
+        assertThat(ajustes.leerTexto("portada.actual")).isNull();
+        db.update("delete from emprendulce.sitio_ajustes");
     }
 }

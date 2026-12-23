@@ -18,6 +18,7 @@ import GaleriaFotos from '../../components/GaleriaFotos/GaleriaFotos.jsx';
 import MasDeLaPasteleria from './MasDeLaPasteleria.jsx';
 import ProductosSimilares from './ProductosSimilares.jsx';
 import AvisoPasteleria from '../../components/AvisoPasteleria/AvisoPasteleria.jsx';
+import BotonFavorito from '../../components/BotonFavorito/BotonFavorito.jsx';
 
 const Marco = styled.div`
   display: grid;
@@ -98,7 +99,10 @@ export default function Producto() {
         Respaldo={() => <Foto><Icono carpeta="svg-categorias" nombre={p.categoria.icono} tam={240} /></Foto>} />
       <Info>
         <Link to={`/buscar?categoria=${p.categoria.slug}`} style={{ color: 'var(--color-primario)', fontWeight: 600 }}>{p.categoria.nombre}</Link>
-        <h1>{p.nombre}</h1>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, justifyContent: 'space-between' }}>
+          <h1>{p.nombre}</h1>
+          <BotonFavorito id={p.id} nombre={p.nombre} tam={24} />
+        </div>
         <Link className="pa" to={`/p/${p.pasteleria.slug}`}>
           <Icono nombre="tienda" tam={20} />{p.pasteleria.nombre}{p.pasteleria.verificada && <Verificado />}
         </Link>

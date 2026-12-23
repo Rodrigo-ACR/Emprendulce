@@ -115,6 +115,9 @@ export default function MenuUsuario() {
           <Opcion role="menuitem" to="/cuenta" onClick={() => setAbierto(false)}>
             <Icono nombre="usuario" tam={18} /> Mi cuenta y pedidos
           </Opcion>
+          <Opcion role="menuitem" to="/cuenta?pestana=favoritos" onClick={() => setAbierto(false)}>
+            <Icono nombre="corazon" tam={18} /> Mis favoritos
+          </Opcion>
           {/* El panel solo aparece para quien tiene ese rol (la API igual lo revisa) */}
           {usuario.rol === 'pasteleria' && (
             <Opcion role="menuitem" to="/panel" onClick={() => setAbierto(false)}>

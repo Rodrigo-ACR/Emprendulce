@@ -7,6 +7,16 @@ import Verificado from '../Verificado/Verificado.jsx';
 import Chip from '../Chip/Chip.jsx';
 import { pesos } from '../../utils/formato.js';
 import { enlaceProducto } from '../../utils/enlaces.js';
+import BotonFavorito from '../BotonFavorito/BotonFavorito.jsx';
+
+// Caja de la tarjeta: el corazón va encima, afuera del enlace (un botón no puede ir dentro de un enlace)
+const Caja = styled.div`
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  .corazon { position: absolute; top: 8px; right: 8px; z-index: 1; }
+  > a { flex: 1; }
+`;
 
 // Tarjeta de un producto en la portada, el buscador y el perfil.
 const Tarjeta = styled(Link)`
@@ -51,6 +61,8 @@ const Cuerpo = styled.div`
 
 export default function TarjetaProducto({ p }) {
   return (
+    <Caja>
+    <BotonFavorito id={p.id} nombre={p.nombre} tam={18} className="corazon" />
     <Tarjeta to={enlaceProducto(p)}>
       <Foto>
         {/* Si no tiene foto todavía, se muestra el dibujo de su categoría */}
@@ -76,5 +88,6 @@ export default function TarjetaProducto({ p }) {
         </div>
       </Cuerpo>
     </Tarjeta>
+    </Caja>
   );
 }

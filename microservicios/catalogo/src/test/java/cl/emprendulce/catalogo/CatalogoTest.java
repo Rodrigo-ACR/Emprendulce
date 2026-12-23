@@ -338,6 +338,28 @@ class CatalogoTest {
            .andExpect(jsonPath("$.perfil_falta").isArray());
     }
 
+    @Test @Order(24)
+    void favoritosYPacks() throws Exception {
+        var camila = token("fb-camila-003", true);
+        String producto = db.queryForObject("select pr.id::text from emprendulce.productos pr join emprendulce.pastelerias pa on pa.id = pr.pasteleria_id where pr.visible and pr.eliminado_en is null and pa.estado = 'activa' limit 1", String.class);
+        // Primero hay que marcar el ingreso como verificado (lo hace Usuarios en Redis)
+        try {
+            mvc.perform(get("/catalogo/favoritos")).andExpect(status().isUnauthorized());
+            mvc.perform(put("/catalogo/favoritos/" + producto).with(camila)).andExpect(status().isOk()).andExpect(jsonPath("$.favorito").value(true));
+            mvc.perform(put("/catalogo/favoritos/" + producto).with(camila)).andExpect(status().isOk());   // dos veces no repite
+            mvc.perform(get("/catalogo/favoritos/ids").with(camila)).andExpect(jsonPath("$", hasItem(producto)));
+            mvc.perform(get("/catalogo/favoritos").with(camila)).andExpect(jsonPath("$[?(@.id=='" + producto + "')]", hasSize(1)));
+            mvc.perform(put("/catalogo/favoritos/00000000-0000-0000-0000-000000000999").with(camila)).andExpect(status().isNotFound());
+            mvc.perform(delete("/catalogo/favoritos/" + producto).with(camila)).andExpect(status().isOk());
+            mvc.perform(get("/catalogo/favoritos/ids").with(camila)).andExpect(jsonPath("$", not(hasItem(producto))));
+        } finally {
+            db.update("delete from emprendulce.favoritos where producto_id = ?::uuid and usuario_id = (select id from emprendulce.usuarios where firebase_uid = 'fb-camila-003')", producto);
+        }
+        // Packs: la pastelería los ve; una clienta no
+        mvc.perform(get("/catalogo/panel/packs").with(camila)).andExpect(status().isForbidden());
+        mvc.perform(get("/catalogo/panel/packs").with(token("fb-rosa-002", true))).andExpect(status().isOk()).andExpect(jsonPath("$").isArray());
+    }
+
     @Test @Order(30)
     void direccionesSinIdYUbicacion() throws Exception {
         // El detalle se pide por los nombres cortos, sin id

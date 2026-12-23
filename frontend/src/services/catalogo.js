@@ -44,4 +44,11 @@ export const responderResena = (id, texto) => api(`/catalogo/panel/resenas/${enc
 export const quitarRespuesta = (id) => api(`/catalogo/panel/resenas/${encodeURIComponent(id)}/respuesta`, { metodo: 'DELETE' });
 // Avisos del panel: productos sin foto, reseñas sin responder, tienda pausada, perfil incompleto
 export const avisosPanel = () => api('/catalogo/panel/avisos');
+// Favoritos (el corazón): mis productos guardados, solo los ids (para los corazones), agregar y quitar
+export const misFavoritos = () => api('/catalogo/favoritos');
+export const idsFavoritos = () => api('/catalogo/favoritos/ids');
+export const agregarFavorito = (id) => api(`/catalogo/favoritos/${encodeURIComponent(id)}`, { metodo: 'PUT' });
+export const quitarFavorito = (id) => api(`/catalogo/favoritos/${encodeURIComponent(id)}`, { metodo: 'DELETE' });
+// Packs sorpresa de mi pastelería, solo para ver (se crean en la app)
+export const misPacks = () => api('/catalogo/panel/packs');
 export const borrarDiaCerrado = (id) => api(`/catalogo/panel/tienda/cerrados/${encodeURIComponent(id)}`, { metodo: 'DELETE' });

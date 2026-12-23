@@ -41,18 +41,21 @@ public class Portada {
     private final JsonMapper json;
     private final Almacen almacen;   // la imagen misma (disco o Supabase)
 
-    public Portada(@Value("${emprendulce.carpeta}") String carpeta, JsonMapper json, Almacen almacen) {
+    private final AjustesSitio ajustes;   // el puntero "actual" y el ajuste viven en la base (archivo 28)
+
+    public Portada(@Value("${emprendulce.carpeta}") String carpeta, JsonMapper json, Almacen almacen, AjustesSitio ajustes) {
         this.carpeta = Paths.get(carpeta).toAbsolutePath().normalize().resolve("sitio").resolve("portada");
         this.json = json;
         this.almacen = almacen;
+        this.ajustes = ajustes;
     }
 
     /** Cómo está acomodada la imagen ahora. Si no hay ajuste guardado o está dañado, va centrada. */
     public Ajuste ajuste() {
         try {
-            Path archivo = carpeta.resolve("ajuste.json");
-            if (!Files.isRegularFile(archivo)) return Ajuste.CENTRADO;
-            Ajuste a = json.readValue(Files.readAllBytes(archivo), Ajuste.class);
+            byte[] b = ajustes.leer("portada.ajuste");
+            if (b == null) return Ajuste.CENTRADO;
+            Ajuste a = json.readValue(b, Ajuste.class);
             return a.esValido() ? a : Ajuste.CENTRADO;
         } catch (Exception e) {
             log.warn("No se pudo leer el ajuste del banner: {}", e.getMessage());
@@ -74,11 +77,7 @@ public class Portada {
         if (a == null || !a.esValido()) {
             throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "El ajuste no es válido: posición de 0 a 100 y zoom de 100 a 200.");
         }
-        try {
-            escribirSeguro(carpeta.resolve("ajuste.json"), json.writeValueAsBytes(a));
-        } catch (IOException e) {
-            throw new UncheckedIOException("No se pudo guardar el ajuste del banner", e);
-        }
+        ajustes.guardar("portada.ajuste", json.writeValueAsBytes(a), p.id());
         return a;
     }
 
@@ -108,14 +107,8 @@ public class Portada {
         String antes = leerActual();
         String nombre = UUID.randomUUID() + ".webp";
         almacen.guardar("sitio/portada/" + nombre, limpia.bytes(), "image/webp");
-        try {
-            Files.createDirectories(carpeta);
-            escribirSeguro(carpeta.resolve("actual"), nombre.getBytes(StandardCharsets.UTF_8));
-            // Imagen nueva = parte centrada (el ajuste de la anterior no le sirve)
-            Files.deleteIfExists(carpeta.resolve("ajuste.json"));
-        } catch (IOException e) {
-            throw new UncheckedIOException("No se pudo guardar la imagen del banner", e);
-        }
+        ajustes.guardarTexto("portada.actual", nombre, p.id());
+        ajustes.quitar("portada.ajuste", p.id());   // imagen nueva = parte centrada (el ajuste de la anterior no le sirve)
         borrar(antes);
         log.info("El admin {} cambió la imagen del banner", p.id());
         return PREFIJO + nombre;
@@ -125,12 +118,8 @@ public class Portada {
     public void quitar(Persona p) {
         soloAdmin(p);
         String antes = leerActual();
-        try {
-            Files.deleteIfExists(carpeta.resolve("actual"));
-            Files.deleteIfExists(carpeta.resolve("ajuste.json"));
-        } catch (IOException e) {
-            throw new UncheckedIOException("No se pudo quitar la imagen del banner", e);
-        }
+        ajustes.quitar("portada.actual", p.id());
+        ajustes.quitar("portada.ajuste", p.id());
         borrar(antes);
     }
 
@@ -141,15 +130,8 @@ public class Portada {
 
     /** Esta parte lee el puntero "actual" y revisa que el nombre tenga la forma esperada y exista. */
     private String leerActual() {
-        try {
-            Path puntero = carpeta.resolve("actual");
-            if (!Files.isRegularFile(puntero)) return null;
-            String nombre = Files.readString(puntero, StandardCharsets.UTF_8).trim();
-            return clave(nombre) == null ? null : nombre;
-        } catch (IOException e) {
-            log.warn("No se pudo leer la imagen del banner: {}", e.getMessage());
-            return null;
-        }
+        String nombre = ajustes.leerTexto("portada.actual");
+        return nombre == null || clave(nombre.trim()) == null ? null : nombre.trim();
     }
 
     /** Escribe con un nombre temporal y después renombra (así el cambio es de una sola vez). */

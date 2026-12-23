@@ -127,4 +127,8 @@ BEGIN
                WHERE table_schema = 'emprendulce' AND table_name = 'pastelerias' AND column_name = 'rut_huella') THEN      -- archivo 27
         GRANT UPDATE (rut, rut_huella) ON pastelerias TO ed_postulaciones;   -- cifra el RUT de las pastelerías antiguas
     END IF;
+    IF to_regclass('emprendulce.sitio_ajustes') IS NOT NULL THEN                                                     -- archivo 28
+        GRANT INSERT, DELETE ON favoritos TO ed_catalogo;
+        GRANT SELECT, INSERT, UPDATE ON sitio_ajustes TO ed_archivos;
+    END IF;
 END $$;

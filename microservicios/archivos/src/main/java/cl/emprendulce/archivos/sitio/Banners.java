@@ -54,9 +54,11 @@ public class Banners {
     private final JsonMapper json;
     private final Portada portada;
     private final cl.emprendulce.archivos.comun.Almacen almacen;   // las imágenes (disco o Supabase)
+    private final AjustesSitio ajustes;                             // la lista de banners vive en la base (archivo 28)
 
     public Banners(@Value("${emprendulce.carpeta}") String carpeta, JsonMapper json, Portada portada,
-                   cl.emprendulce.archivos.comun.Almacen almacen) {
+                   cl.emprendulce.archivos.comun.Almacen almacen, AjustesSitio ajustes) {
+        this.ajustes = ajustes;
         this.carpeta = Paths.get(carpeta).toAbsolutePath().normalize().resolve("sitio").resolve("banners");
         this.json = json;
         this.portada = portada;
@@ -227,11 +229,9 @@ public class Banners {
 
     /** Lee la lista. Si no existe todavía (o está dañada), parte con el principal activo y el del momento apagado. */
     private List<Banner> leer() {
-        Path archivo = carpeta.resolve("banners.json");
         try {
-            if (Files.isRegularFile(archivo)) {
-                return json.readValue(Files.readAllBytes(archivo), new TypeReference<List<Banner>>() {});
-            }
+            byte[] b = ajustes.leer("banners");   // de la base (la primera vez se copia el banners.json antiguo)
+            if (b != null) return json.readValue(b, new TypeReference<List<Banner>>() {});
         } catch (Exception e) {
             log.warn("No se pudo leer la lista de banners, se usa la de partida: {}", e.getMessage());
         }
@@ -239,13 +239,9 @@ public class Banners {
                        new Banner("momento", "momento", false, null, null, null, null, null, null, null));
     }
 
+    /** Guarda la lista en la base (tabla sitio_ajustes). */
     private void escribir(List<Banner> lista) {
-        try {
-            Files.createDirectories(carpeta);
-            escribirSeguro(carpeta.resolve("banners.json"), json.writeValueAsBytes(lista));
-        } catch (IOException e) {
-            throw new UncheckedIOException("No se pudo guardar la lista de banners", e);
-        }
+        ajustes.guardar("banners", json.writeValueAsBytes(lista), null);
     }
 
     private static int posicion(List<Banner> lista, String id) {
