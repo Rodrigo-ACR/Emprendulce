@@ -37,14 +37,44 @@ public class MisDatos {
 
     // ---------------------------------------------------------------- Datos personales
 
-    public record Datos(String nombre, String correo, String rut, String celular, String rol, String desde) {}
+    public record Datos(String nombre, String correo, String rut, String celular, String rol, String desde, String avatar) {}
 
     public record CambioDatos(String nombre, String rut, String celular) {}
 
     /** Mis datos. El correo es el de Firebase (con el que inicia sesión), por eso aquí solo se muestra. */
     public Datos ver(Usuario u) {
         return new Datos(u.getNombre(), u.getCorreo(), u.getRut(), u.getTelefono(), u.getRol().name(),
-                u.getCreadoEn() == null ? null : u.getCreadoEn().toLocalDate().toString());
+                u.getCreadoEn() == null ? null : u.getCreadoEn().toLocalDate().toString(), avatarDe(u));
+    }
+
+    // ---------------------------------------------------------------- Avatar (el ícono del perfil)
+
+    /** Avatares que cualquiera puede elegir (los dibujos de assets/svg/svg-avatares). */
+    static final java.util.Set<String> AVATARES = java.util.stream.Stream.concat(
+            java.util.stream.IntStream.rangeClosed(1, 20).mapToObj(n -> String.format("usuario-%02d", n)),
+            java.util.stream.Stream.of("chef-mujer", "chef-hombre", "alien", "robot", "heisenberg")).collect(java.util.stream.Collectors.toUnmodifiableSet());
+
+    /** El avatar guardado de la cuenta (o el de siempre si no tiene). */
+    static String avatarDe(Usuario u) {
+        Object a = u.getAvatar() == null ? null : u.getAvatar().get("avatar");
+        return a instanceof String s && (AVATARES.contains(s) || "admin".equals(s)) ? s : "usuario-11";
+    }
+
+    /**
+     * Cambia el avatar de la cuenta.
+     * Solo se aceptan los de la lista (así nadie guarda un nombre raro); el de "admin" es solo para el admin.
+     * Se conservan los colores que ya tenía guardados.
+     */
+    @Transactional
+    public Datos cambiarAvatar(Usuario u, String avatar) {
+        boolean valido = AVATARES.contains(avatar) || ("admin".equals(avatar) && u.getRol().name().equals("admin"));
+        if (avatar == null || !valido) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Elige uno de los avatares de la lista.");
+        Map<String, Object> nuevo = new java.util.HashMap<>(u.getAvatar() == null ? Map.of() : u.getAvatar());
+        nuevo.put("avatar", avatar);
+        nuevo.putIfAbsent("colores", Map.of());
+        u.setAvatar(nuevo);
+        usuarios.saveAndFlush(u);
+        return ver(u);
     }
 
     /**

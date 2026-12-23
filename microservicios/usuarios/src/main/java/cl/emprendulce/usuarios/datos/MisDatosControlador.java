@@ -36,6 +36,12 @@ public class MisDatosControlador {
         return datos.cambiar(sesiones.buscar(token), c);
     }
 
+    /** Cambia mi avatar (el ícono del perfil): { "avatar": "usuario-07" }. */
+    @PutMapping("/avatar")
+    public MisDatos.Datos avatar(@AuthenticationPrincipal Jwt token, @RequestBody java.util.Map<String, String> cuerpo) {
+        return datos.cambiarAvatar(sesiones.buscar(token), cuerpo.get("avatar"));
+    }
+
     /** Mis direcciones guardadas, la principal primero. */
     @GetMapping("/direcciones")
     public List<MisDatos.Direccion> direcciones(@AuthenticationPrincipal Jwt token) {

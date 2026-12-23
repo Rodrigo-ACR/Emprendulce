@@ -2,11 +2,15 @@ import styled from 'styled-components';
 import Estrellas from '../Estrellas/Estrellas.jsx';
 import ReportarResena from '../ReportarResena/ReportarResena.jsx';
 import FilaDeslizable from '../FilaDeslizable/FilaDeslizable.jsx';
+import Avatar from '../Avatar/Avatar.jsx';
+import Icono from '../Icono/Icono.jsx';
+import { emocion } from '../../utils/emoticones.js';
 
 /*
  * Comentarios de un producto en su página.
  * - A la izquierda: el promedio grande, las estrellas y cuántas opiniones tiene.
- * - A la derecha: las últimas opiniones en un carrusel de una fila, con la inicial de quien la escribió.
+ * - A la derecha: las últimas opiniones en un carrusel de una fila, con el avatar de quien la escribió
+ *   y la carita según sus estrellas (Muy malo, Malo, Normal, Muy rico, ¡Increíble!).
  */
 const Caja = styled.div`
   display: grid;
@@ -40,11 +44,8 @@ const Caja = styled.div`
     height: 100%;
   }
   .quien { display: flex; align-items: center; gap: var(--esp-2); }
-  .inicial {
-    width: 36px; height: 36px; border-radius: 50%;
-    background: var(--color-portada); color: var(--color-primario);
-    display: grid; place-items: center; font-weight: 700;
-  }
+  .nota-cara { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .nota-cara span { font-size: var(--tam-s); font-weight: 600; color: var(--color-texto-suave); }
   .quien b { display: block; font-size: var(--tam-s); }
   .quien small { color: var(--color-texto-suave); font-size: var(--tam-xs); }
   .opinion p { margin: 0; font-size: var(--tam-s); }
@@ -76,10 +77,14 @@ export default function ResenasProducto({ r }) {
         {r.ultimas.map((o, i) => (
           <article className="opinion" key={o.id || i}>
             <div className="quien">
-              <span className="inicial" aria-hidden="true">{(o.autora || '?').charAt(0).toUpperCase()}</span>
+              <Avatar nombre={o.avatar} tam={36} />
               <span><b>{o.autora}</b><small>{o.fecha}</small></span>
             </div>
-            <Estrellas promedio={o.estrellas} id={`op-${i}`} />
+            <div className="nota-cara">
+              <Estrellas promedio={o.estrellas} id={`op-${i}`} />
+              <Icono carpeta="svg-emoticones" nombre={emocion(o.estrellas).cara} tam={22} />
+              <span>{emocion(o.estrellas).nota}</span>
+            </div>
             {o.texto && <p>{o.texto}</p>}
             <div className="pie"><ReportarResena id={o.id} /></div>
           </article>

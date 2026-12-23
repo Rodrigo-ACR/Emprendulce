@@ -177,4 +177,20 @@ class MisDatosTest {
                 .content("{\"calle\":\"Sexta\",\"numero\":\"6\",\"comuna\":\"Macul\"}"))
            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensaje").value(org.hamcrest.Matchers.startsWith("Puedes guardar hasta 5")));
     }
+
+    @Test @Order(9)
+    void elegirAvatar() throws Exception {
+        mvc.perform(get("/usuarios/yo/datos").with(PAULA)).andExpect(jsonPath("$.avatar").value("usuario-11"));   // el de siempre
+        mvc.perform(put("/usuarios/yo/avatar").with(PAULA).contentType("application/json").content("{\"avatar\":\"usuario-07\"}"))
+           .andExpect(status().isOk()).andExpect(jsonPath("$.avatar").value("usuario-07"));
+        // Se ve también en "quién soy" (lo usa el menú de arriba)
+        mvc.perform(get("/usuarios/yo").with(PAULA)).andExpect(jsonPath("$.avatar.avatar").value("usuario-07"));
+        // Nombres raros o el de admin (sin ser admin) no
+        for (String malo : new String[] {"../../etc/passwd", "usuario-99", "admin", "", "<svg>"}) {
+            mvc.perform(put("/usuarios/yo/avatar").with(PAULA).contentType("application/json").content("{\"avatar\":\"" + malo + "\"}"))
+               .andExpect(status().isBadRequest());
+        }
+        mvc.perform(put("/usuarios/yo/avatar").with(PAULA).contentType("application/json").content("{\"avatar\":\"chef-mujer\"}"))
+           .andExpect(jsonPath("$.avatar").value("chef-mujer"));
+    }
 }

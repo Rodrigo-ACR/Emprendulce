@@ -14,6 +14,8 @@ import { useDatos } from '../../hooks/useDatos.js';
 import { perfilPasteleria } from '../../services/catalogo.js';
 import { pesos } from '../../utils/formato.js';
 import ReportarResena from '../../components/ReportarResena/ReportarResena.jsx';
+import Avatar from '../../components/Avatar/Avatar.jsx';
+import { emocion } from '../../utils/emoticones.js';
 import { tema as buscarTema } from '../../styles/temas.js';
 
 const DIAS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
@@ -85,7 +87,7 @@ export default function Pasteleria() {
         </div>
         {/* Foto de la chef y del local; sin foto subida, un dibujo */}
         <Fotos $tema={t}>
-          <figure>{p.fotoChef ? <Imagen src={p.fotoChef} alt="La chef" /> : <Icono carpeta="svg-avatares" nombre="chef-mujer" tam={110} />}<figcaption>La chef</figcaption></figure>
+          <figure>{p.fotoChef ? <Imagen src={p.fotoChef} alt="La chef" /> : <Icono carpeta="svg-avatares" nombre={p.avatarChef || 'chef-mujer'} tam={110} />}<figcaption>La chef</figcaption></figure>
           <figure>{p.fotoLocal ? <Imagen src={p.fotoLocal} alt="El local" /> : <Icono nombre="tienda" tam={90} />}<figcaption>El local</figcaption></figure>
         </Fotos>
       </Cabecera>
@@ -121,11 +123,20 @@ export default function Pasteleria() {
             {p.resenas.length === 0 && <p style={{ fontSize: 14, margin: 0 }}>Todavía no tiene reseñas.</p>}
             {p.resenas.map((r, i) => (
               <div className="resena" key={r.id || i}>
-                <Estrellas promedio={r.estrellas} id={`r-${i}`} />
+                {/* Quién la escribió (avatar y nombre) y la carita según sus estrellas */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                  <Avatar nombre={r.avatar} tam={30} />
+                  <b>{r.autora}</b>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <Estrellas promedio={r.estrellas} id={`r-${i}`} />
+                  <Icono carpeta="svg-emoticones" nombre={emocion(r.estrellas).cara} tam={20} />
+                  <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-texto-suave)' }}>{emocion(r.estrellas).nota}</span>
+                </div>
                 {/* React escapa el texto: una reseña con <script> se ve como texto */}
                 <p>{r.texto}</p>
                 <small style={{ color: 'var(--color-texto-suave)', display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                  <span>{r.autora}, {r.fecha}</span><ReportarResena id={r.id} />
+                  <span>{r.fecha}</span><ReportarResena id={r.id} />
                 </small>
               </div>
             ))}

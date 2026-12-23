@@ -394,4 +394,18 @@ class CatalogoTest {
            .andExpect(jsonPath("$.fotos").value(org.hamcrest.Matchers.contains(
                    "/api/archivos/productos/x/principal.webp", "/api/archivos/productos/x/uno.webp", "/api/archivos/productos/x/dos.webp")));
     }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional   // los avatares de prueba se deshacen al terminar
+    void resenasYPerfilTraenAvatares() throws Exception {
+        // La dueña de Doña Rosa elige chef-hombre; las clientas, sus avatares (uno raro se cambia por el de siempre)
+        db.update("update emprendulce.usuarios set avatar = '{\"avatar\":\"chef-hombre\"}' where firebase_uid = 'fb-rosa-002'");
+        db.update("update emprendulce.usuarios set avatar = '{\"avatar\":\"../x\"}' where firebase_uid = 'fb-camila-003'");
+        db.update("update emprendulce.usuarios set avatar = '{\"avatar\":\"usuario-07\"}' where firebase_uid = 'fb-andrea-004'");
+        String r = mvc.perform(get("/pastelerias/dona-rosa")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatarChef").value("chef-hombre")).andReturn().getResponse().getContentAsString();
+        java.util.List<String> avatares = com.jayway.jsonpath.JsonPath.read(r, "$.resenas[*].avatar");
+        assertThat(avatares).isNotEmpty().allMatch(a -> a.matches("^[a-z0-9-]+$")).doesNotContain("../x");
+        assertThat(avatares).contains("usuario-07");
+    }
 }

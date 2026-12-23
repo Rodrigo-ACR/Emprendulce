@@ -41,7 +41,7 @@ const Caja = styled.section`
     .flecha { display: none; }
     .controles { padding: 6px 10px; }
     /* En celular, cada banner deja espacio abajo para los puntitos (así no tapan los botones) */
-    &.con-controles .capas .capa > * { padding-bottom: 56px; }
+    &.con-controles .capas .capa > *:not(.marco-dorado) { padding-bottom: 56px; }
   }
 `;
 

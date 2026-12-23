@@ -5,6 +5,8 @@ import { api } from './api.js';
 export const misDatos = () => api('/usuarios/yo/datos');
 export const guardarMisDatos = (datos) => api('/usuarios/yo/datos', { metodo: 'PUT', cuerpo: datos });
 
+export const cambiarAvatar = (avatar) => api('/usuarios/yo/avatar', { metodo: 'PUT', cuerpo: { avatar } });
+
 export const misDireccionesGuardadas = () => api('/usuarios/yo/direcciones');
 export const agregarDireccion = (d) => api('/usuarios/yo/direcciones', { metodo: 'POST', cuerpo: d });
 export const editarDireccion = (id, d) => api(`/usuarios/yo/direcciones/${encodeURIComponent(id)}`, { metodo: 'PUT', cuerpo: d });

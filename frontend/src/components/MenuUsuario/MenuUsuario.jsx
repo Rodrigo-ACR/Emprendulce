@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import Icono from '../Icono/Icono.jsx';
+import Avatar from '../Avatar/Avatar.jsx';
 import { useSesion } from '../../hooks/useSesion.jsx';
 
 const Contenedor = styled.div`
@@ -98,14 +99,18 @@ export default function MenuUsuario() {
   return (
     <Contenedor ref={caja}>
       <Disparador type="button" aria-label="Menú de mi cuenta" aria-haspopup="menu" aria-expanded={abierto} onClick={() => setAbierto((a) => !a)}>
-        <Icono nombre="usuario" tam={26} />
+        {/* El avatar que eligió la persona en "Mis datos" */}
+        <Avatar nombre={usuario.avatar?.avatar} tam={32} />
       </Disparador>
       {abierto && (
         <Lista role="menu">
           {/* Quién está conectado */}
-          <div className="quien">
-            <b>{usuario.nombre}</b>
-            <small>{ROLES[usuario.rol] || ''}</small>
+          <div className="quien" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Avatar nombre={usuario.avatar?.avatar} tam={40} />
+            <span style={{ display: 'grid' }}>
+              <b>{usuario.nombre}</b>
+              <small>{ROLES[usuario.rol] || ''}</small>
+            </span>
           </div>
           <Opcion role="menuitem" to="/cuenta" onClick={() => setAbierto(false)}>
             <Icono nombre="usuario" tam={18} /> Mi cuenta y pedidos

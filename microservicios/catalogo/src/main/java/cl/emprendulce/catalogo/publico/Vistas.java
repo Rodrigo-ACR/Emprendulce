@@ -33,13 +33,15 @@ public final class Vistas {
 
     public record Horario(int dia, String abre, String cierra) {}
 
-    public record Resena(String id, int estrellas, String texto, String autora, String fecha) {}
+    // avatar: el ícono que eligió quien escribió la reseña (un nombre de assets/svg/svg-avatares)
+    public record Resena(String id, int estrellas, String texto, String autora, String fecha, String avatar) {}
 
     public record PerfilPasteleria(String nombre, String slug, String historia, String fotoChef, String fotoLocal,
                                    String tema, String direccion, String comuna, boolean verificada, double promedio,
                                    int totalResenas, String colorEstrellas, String nivel, int costoDespacho,
                                    Double lat, Double lng,                    // punto del local, para el mapa
-                                   List<Horario> horarios, List<TarjetaProducto> productos, List<Resena> resenas) {}
+                                   List<Horario> horarios, List<TarjetaProducto> productos, List<Resena> resenas,
+                                   String avatarChef) {}   // el avatar de la dueña: se muestra si no subió foto de la chef
 
     // foto = la del local (o la de la chef si no hay), para el carrusel; lat y lng para el mapa de cercanas
     public record TarjetaPasteleria(String nombre, String slug, String comuna, boolean verificada, double promedio,
