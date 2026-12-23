@@ -28,11 +28,16 @@ public class PortadaControlador {
         this.portada = portada;
     }
 
-    /** Cuál es la imagen del banner ahora: { "foto": "/api/archivos/sitio/portada/..." } o { "foto": null }. Público. */
+    /**
+     * Cuál es la imagen del banner ahora y cómo va acomodada. Público.
+     * { "foto": "/api/archivos/sitio/portada/...", "ajuste": { "x": 50, "y": 50, "zoom": 100 } }
+     * o { "foto": null, "ajuste": ... } si no hay imagen (la web muestra el dibujo).
+     */
     @GetMapping("/sitio/portada")
-    public ResponseEntity<Map<String, String>> cual() {
-        Map<String, String> r = new HashMap<>();   // HashMap porque Map.of no acepta null
+    public ResponseEntity<Map<String, Object>> cual() {
+        Map<String, Object> r = new HashMap<>();   // HashMap porque Map.of no acepta null
         r.put("foto", portada.actual());
+        r.put("ajuste", portada.ajuste());
         return ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofSeconds(60)).cachePublic()).body(r);
     }
 
@@ -55,6 +60,12 @@ public class PortadaControlador {
         // Esta parte corta antes de leer si pesa más de 2 MB (para no cargar archivos enormes en memoria)
         if (foto.getSize() > Webp.MAXIMO_BYTES) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "La foto pesa más de 2 MB.");
         return Map.of("foto", portada.cambiar(p, foto.getBytes()));
+    }
+
+    /** El admin guarda cómo se acomoda la imagen (posición y zoom). Devuelve el ajuste guardado. */
+    @PutMapping("/admin/portada/ajuste")
+    public Ajuste ajustar(@RequestAttribute(Persona.ATRIBUTO) Persona p, @RequestBody Ajuste ajuste) {
+        return portada.ajustar(p, ajuste);
     }
 
     /** El admin quita la imagen del banner (vuelve el dibujo). */

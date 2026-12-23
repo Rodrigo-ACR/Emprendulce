@@ -11,3 +11,4 @@ export const quitarFotoPasteleria = (tipo) => api(`/archivos/panel/pastelerias/$
 export const verPortada = () => api('/archivos/sitio/portada');
 export const subirPortada = (webp) => subirArchivo('/archivos/admin/portada', webp);
 export const quitarPortada = () => api('/archivos/admin/portada', { metodo: 'DELETE' });
+export const ajustarPortada = (ajuste) => api('/archivos/admin/portada/ajuste', { metodo: 'PUT', cuerpo: ajuste });

@@ -82,7 +82,7 @@ export default function Inicio() {
   return (
     <>
       {/* Banner: la imagen la elige el admin (si no hay, se ve el dibujo de la torta) */}
-      <BannerPortada foto={d.portada?.foto}>
+      <BannerPortada foto={d.portada?.foto} ajuste={d.portada?.ajuste}>
         <h1>Lo más rico de tu barrio, <em>hecho a mano</em></h1>
         <p>Tortas, kuchenes y galletas de pastelerías chicas y emprendedores de tu comuna. Lo que sobra hoy, a mitad de precio.</p>
         <div className="botones">

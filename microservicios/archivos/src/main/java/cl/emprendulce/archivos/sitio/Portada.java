@@ -14,6 +14,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * La imagen del banner de la portada, que elige el admin.
@@ -21,6 +22,7 @@ import org.springframework.stereotype.Service;
  * No usa ninguna base de datos: todo queda en la carpeta de archivos.
  *   sitio/portada/<nombre al azar>.webp   la imagen
  *   sitio/portada/actual                  un texto con el nombre de la imagen que se está usando
+ *   sitio/portada/ajuste.json             cómo se acomoda la imagen (posición y zoom) que eligió el admin
  * Cada imagen nueva tiene otro nombre, así el navegador nunca muestra una vieja guardada en caché.
  */
 @Service
@@ -35,9 +37,46 @@ public class Portada {
     static final int ALTO_MINIMO = 400;
 
     private final Path carpeta;
+    private final JsonMapper json;
 
-    public Portada(@Value("${emprendulce.carpeta}") String carpeta) {
+    public Portada(@Value("${emprendulce.carpeta}") String carpeta, JsonMapper json) {
         this.carpeta = Paths.get(carpeta).toAbsolutePath().normalize().resolve("sitio").resolve("portada");
+        this.json = json;
+    }
+
+    /** Cómo está acomodada la imagen ahora. Si no hay ajuste guardado o está dañado, va centrada. */
+    public Ajuste ajuste() {
+        try {
+            Path archivo = carpeta.resolve("ajuste.json");
+            if (!Files.isRegularFile(archivo)) return Ajuste.CENTRADO;
+            Ajuste a = json.readValue(Files.readAllBytes(archivo), Ajuste.class);
+            return a.esValido() ? a : Ajuste.CENTRADO;
+        } catch (Exception e) {
+            log.warn("No se pudo leer el ajuste del banner: {}", e.getMessage());
+            return Ajuste.CENTRADO;
+        }
+    }
+
+    /**
+     * Guarda cómo se acomoda la imagen.
+     * 1. Solo el admin.
+     * 2. Tiene que haber una imagen puesta (sin imagen no hay nada que acomodar).
+     * 3. Los valores tienen que estar en sus rangos.
+     */
+    public Ajuste ajustar(Persona p, Ajuste a) {
+        soloAdmin(p);
+        if (leerActual() == null) {
+            throw new ErrorNegocio(HttpStatus.CONFLICT, "Primero sube una imagen para el banner.");
+        }
+        if (a == null || !a.esValido()) {
+            throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "El ajuste no es válido: posición de 0 a 100 y zoom de 100 a 200.");
+        }
+        try {
+            escribirSeguro(carpeta.resolve("ajuste.json"), json.writeValueAsBytes(a));
+        } catch (IOException e) {
+            throw new UncheckedIOException("No se pudo guardar el ajuste del banner", e);
+        }
+        return a;
     }
 
     /** Dirección de la imagen actual, o null si el admin no ha puesto ninguna (la web muestra el dibujo). */
@@ -69,6 +108,8 @@ public class Portada {
             Files.createDirectories(carpeta);
             escribirSeguro(carpeta.resolve(nombre), limpia.bytes());
             escribirSeguro(carpeta.resolve("actual"), nombre.getBytes(StandardCharsets.UTF_8));
+            // Imagen nueva = parte centrada (el ajuste de la anterior no le sirve)
+            Files.deleteIfExists(carpeta.resolve("ajuste.json"));
         } catch (IOException e) {
             throw new UncheckedIOException("No se pudo guardar la imagen del banner", e);
         }
@@ -83,6 +124,7 @@ public class Portada {
         String antes = leerActual();
         try {
             Files.deleteIfExists(carpeta.resolve("actual"));
+            Files.deleteIfExists(carpeta.resolve("ajuste.json"));
         } catch (IOException e) {
             throw new UncheckedIOException("No se pudo quitar la imagen del banner", e);
         }

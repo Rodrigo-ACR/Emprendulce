@@ -241,4 +241,37 @@ class ArchivosTest {
         mvc.perform(get("/archivos/sitio/portada")).andExpect(jsonPath("$.foto").doesNotExist());
         mvc.perform(get(segunda.replace("/api", ""))).andExpect(status().isNotFound());
     }
+
+    @Test @Order(23)
+    void ajustarLaImagenDelBanner() throws Exception {
+        var admin = como("fb-admin-001");
+        String centrado = "{\"x\":50,\"y\":50,\"zoom\":100}";
+        // Sin imagen no hay nada que ajustar
+        mvc.perform(put("/archivos/admin/portada/ajuste").with(admin).contentType("application/json").content(centrado))
+           .andExpect(status().isConflict());
+        mvc.perform(subir("/archivos/admin/portada", "banner.webp").with(admin)).andExpect(status().isOk());
+        // Parte centrada
+        mvc.perform(get("/archivos/sitio/portada")).andExpect(jsonPath("$.ajuste.x").value(50)).andExpect(jsonPath("$.ajuste.zoom").value(100));
+        // Solo el admin ajusta
+        mvc.perform(put("/archivos/admin/portada/ajuste").with(rosa()).contentType("application/json").content(centrado))
+           .andExpect(status().isNotFound());
+        mvc.perform(put("/archivos/admin/portada/ajuste").contentType("application/json").content(centrado))
+           .andExpect(status().isUnauthorized());
+        // Valores fuera de rango se rechazan
+        for (String malo : new String[] {"{\"x\":-1,\"y\":50,\"zoom\":100}", "{\"x\":50,\"y\":101,\"zoom\":100}",
+                                         "{\"x\":50,\"y\":50,\"zoom\":99}", "{\"x\":50,\"y\":50,\"zoom\":201}"}) {
+            mvc.perform(put("/archivos/admin/portada/ajuste").with(admin).contentType("application/json").content(malo))
+               .andExpect(status().isBadRequest());
+        }
+        // Guarda un ajuste y se ve en la portada
+        mvc.perform(put("/archivos/admin/portada/ajuste").with(admin).contentType("application/json").content("{\"x\":80,\"y\":30,\"zoom\":150}"))
+           .andExpect(status().isOk()).andExpect(jsonPath("$.zoom").value(150));
+        mvc.perform(get("/archivos/sitio/portada")).andExpect(jsonPath("$.ajuste.x").value(80))
+           .andExpect(jsonPath("$.ajuste.y").value(30)).andExpect(jsonPath("$.ajuste.zoom").value(150));
+        // Imagen nueva: el ajuste vuelve a centrado
+        mvc.perform(subir("/archivos/admin/portada", "banner.webp").with(admin)).andExpect(status().isOk());
+        mvc.perform(get("/archivos/sitio/portada")).andExpect(jsonPath("$.ajuste.x").value(50)).andExpect(jsonPath("$.ajuste.zoom").value(100));
+        // Deja todo limpio
+        mvc.perform(delete("/archivos/admin/portada").with(admin)).andExpect(status().isNoContent());
+    }
 }
