@@ -37,6 +37,7 @@ class PostulacionesTest {
     @Autowired MockMvc mvc;
     @Autowired StringRedisTemplate redis;
     @Autowired JdbcTemplate db;
+    @Autowired cl.emprendulce.postulaciones.comun.Cifrado cifrado;
     @MockitoBean KafkaTemplate<String, String> kafka;
 
     static String idAndrea, idCamila;
@@ -66,9 +67,11 @@ class PostulacionesTest {
     }
 
     @AfterAll
-    static void limpiar(@Autowired JdbcTemplate d) {
-        d.update("delete from emprendulce.pastelerias where rut in ('11111111-1', '76543210-3')");
-        d.update("delete from emprendulce.postulaciones where rut in ('11111111-1', '76543210-3')");
+    static void limpiar(@Autowired JdbcTemplate d, @Autowired cl.emprendulce.postulaciones.comun.Cifrado c) {
+        // El RUT va cifrado: se borra por su huella
+        String h1 = c.huella("11111111-1"), h2 = c.huella("76543210-3");
+        d.update("delete from emprendulce.pastelerias where rut_huella in (?, ?) or rut in ('11111111-1', '76543210-3')", h1, h2);
+        d.update("delete from emprendulce.postulaciones where rut_huella in (?, ?) or rut in ('11111111-1', '76543210-3')", h1, h2);
     }
 
     @Test @Order(1)
@@ -110,9 +113,13 @@ class PostulacionesTest {
         mvc.perform(get("/postulaciones/mia").with(andrea))
            .andExpect(jsonPath("$.estado").value("recibida")).andExpect(jsonPath("$.nombre_pasteleria").value("Dulzura Andina"));
         // Quedó guardada limpia: RUT con formato, teléfono +56 y la descripción sin HTML
-        var f = db.queryForMap("select rut, telefono, descripcion, jsonb_array_length(fotos) n from emprendulce.postulaciones where usuario_id = ?::uuid and estado = 'recibida'", ANDREA);
-        assertThat(f.get("rut")).isEqualTo("11111111-1");
-        assertThat(f.get("telefono")).isEqualTo("+56987654321");
+        var f = db.queryForMap("select rut, rut_huella, telefono, descripcion, jsonb_array_length(fotos) n from emprendulce.postulaciones where usuario_id = ?::uuid and estado = 'recibida'", ANDREA);
+        // En la base van cifrados (con huella); descifrados son los que escribió
+        assertThat((String) f.get("rut")).startsWith("v1:");
+        assertThat((String) f.get("telefono")).startsWith("v1:");
+        assertThat(f.get("rut_huella")).isEqualTo(cifrado.huella("11111111-1"));
+        assertThat(cifrado.descifrar((String) f.get("rut"))).isEqualTo("11111111-1");
+        assertThat(cifrado.descifrar((String) f.get("telefono"))).isEqualTo("+56987654321");
         assertThat(f.get("descripcion")).isEqualTo("Queques y alfajores artesanales");
         assertThat(f.get("n")).isEqualTo(2);
     }

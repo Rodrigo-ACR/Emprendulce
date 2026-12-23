@@ -28,9 +28,12 @@ public class MisDatos {
     private final UsuarioRepositorio usuarios;
     private final NamedParameterJdbcTemplate db;
     private final Personas personas;
+    private final cl.emprendulce.usuarios.comun.Cifrado cifrado;   // calle, número, depto y referencia van cifrados
 
-    public MisDatos(UsuarioRepositorio usuarios, NamedParameterJdbcTemplate db, Personas personas) {
+    public MisDatos(UsuarioRepositorio usuarios, NamedParameterJdbcTemplate db, Personas personas,
+                    cl.emprendulce.usuarios.comun.Cifrado cifrado) {
         this.usuarios = usuarios;
+        this.cifrado = cifrado;
         this.db = db;
         this.personas = personas;
     }
@@ -141,6 +144,7 @@ public class MisDatos {
         // 2. Guardado
         u.setNombre(nombre);
         u.setRut(rut);
+        u.setRutHuella(cifrado.huella(rut));   // para que la base no deje dos cuentas con el mismo RUT
         u.setTelefono(celular);
         try {
             usuarios.saveAndFlush(u);
@@ -166,8 +170,9 @@ public class MisDatos {
                 select id::text id, alias, calle, numero, depto, comuna, referencia, principal
                 from emprendulce.direcciones where usuario_id = :u and eliminado_en is null
                 order by principal desc, creado_en desc""", Map.of("u", u.getId()),
-                (r, i) -> new Direccion(r.getString("id"), r.getString("alias"), r.getString("calle"), r.getString("numero"),
-                        r.getString("depto"), r.getString("comuna"), r.getString("referencia"), r.getBoolean("principal")));
+                (r, i) -> new Direccion(r.getString("id"), r.getString("alias"), cifrado.descifrar(r.getString("calle")),
+                        cifrado.descifrar(r.getString("numero")), cifrado.descifrar(r.getString("depto")), r.getString("comuna"),
+                        cifrado.descifrar(r.getString("referencia")), r.getBoolean("principal")));
     }
 
     /**
@@ -240,7 +245,7 @@ public class MisDatos {
     }
 
     /** Revisa y ordena los campos de una dirección. Calle, número y comuna son obligatorios. */
-    private static MapSqlParameterSource revisar(DireccionNueva d) {
+    private MapSqlParameterSource revisar(DireccionNueva d) {
         if (d == null) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Faltan los datos de la dirección.");
         String alias = Validar.texto(d.alias(), 30, "Nombre de la dirección");
         String calle = Validar.texto(d.calle(), 100, "Calle");
@@ -249,9 +254,11 @@ public class MisDatos {
         if (calle == null || calle.length() < 2) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Escribe la calle.");
         if (numero == null) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Escribe el número (o S/N si no tiene).");
         if (comuna == null) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Elige una comuna de la Región Metropolitana.");
-        return new MapSqlParameterSource("alias", alias == null ? "Casa" : alias).addValue("calle", calle).addValue("numero", numero)
-                .addValue("depto", Validar.texto(d.depto(), 20, "Depto"))
+        // Revisado: calle, número, depto y referencia se guardan cifrados (la comuna no, se usa para filtrar)
+        return new MapSqlParameterSource("alias", alias == null ? "Casa" : alias)
+                .addValue("calle", cifrado.cifrar(calle)).addValue("numero", cifrado.cifrar(numero))
+                .addValue("depto", cifrado.cifrar(Validar.texto(d.depto(), 20, "Depto")))
                 .addValue("comuna", comuna)
-                .addValue("referencia", Validar.texto(d.referencia(), 160, "Referencia"));
+                .addValue("referencia", cifrado.cifrar(Validar.texto(d.referencia(), 160, "Referencia")));
     }
 }

@@ -123,4 +123,8 @@ BEGIN
                WHERE table_schema = 'emprendulce' AND table_name = 'pedidos' AND column_name = 'motivo_rechazo') THEN    -- archivo 26
         GRANT INSERT ON resenas TO ed_pedidos;   -- la clienta opina de su pedido entregado
     END IF;
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+               WHERE table_schema = 'emprendulce' AND table_name = 'pastelerias' AND column_name = 'rut_huella') THEN      -- archivo 27
+        GRANT UPDATE (rut, rut_huella) ON pastelerias TO ed_postulaciones;   -- cifra el RUT de las pastelerías antiguas
+    END IF;
 END $$;

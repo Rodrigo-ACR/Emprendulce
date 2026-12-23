@@ -92,6 +92,9 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/emprendulce
       DB_USUARIO: ed_usuarios          # su propio usuario, con permisos mínimos
       DB_CLAVE: ${PG_CLAVE_USUARIOS}
+      # Claves para cifrar RUT, teléfono y direcciones (las crea infraestructura/claves/claves-cifrado.ps1)
+      CLAVE_DATOS: ${CLAVE_DATOS:?Falta CLAVE_DATOS en el .env. Corre infraestructura/claves/claves-cifrado.ps1}
+      CLAVE_HUELLAS: ${CLAVE_HUELLAS:?Falta CLAVE_HUELLAS en el .env. Corre infraestructura/claves/claves-cifrado.ps1}
       REDIS_HOST: redis
       REDIS_CLAVE: ${REDIS_CLAVE}
       KAFKA: kafka:29092
@@ -181,6 +184,9 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/emprendulce
       DB_USUARIO: ed_postulaciones          # su propio usuario, con permisos mínimos
       DB_CLAVE: ${PG_CLAVE_POSTULACIONES}
+      # Claves para cifrar RUT, teléfono y direcciones (las crea infraestructura/claves/claves-cifrado.ps1)
+      CLAVE_DATOS: ${CLAVE_DATOS:?Falta CLAVE_DATOS en el .env. Corre infraestructura/claves/claves-cifrado.ps1}
+      CLAVE_HUELLAS: ${CLAVE_HUELLAS:?Falta CLAVE_HUELLAS en el .env. Corre infraestructura/claves/claves-cifrado.ps1}
       REDIS_HOST: redis
       REDIS_CLAVE: ${REDIS_CLAVE}
       KAFKA: kafka:29092
@@ -253,6 +259,9 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/emprendulce
       DB_USUARIO: ed_pedidos          # su propio usuario, con permisos mínimos
       DB_CLAVE: ${PG_CLAVE_PEDIDOS}
+      # Claves para cifrar RUT, teléfono y direcciones (las crea infraestructura/claves/claves-cifrado.ps1)
+      CLAVE_DATOS: ${CLAVE_DATOS:?Falta CLAVE_DATOS en el .env. Corre infraestructura/claves/claves-cifrado.ps1}
+      CLAVE_HUELLAS: ${CLAVE_HUELLAS:?Falta CLAVE_HUELLAS en el .env. Corre infraestructura/claves/claves-cifrado.ps1}
       REDIS_HOST: redis
       REDIS_CLAVE: ${REDIS_CLAVE}
       KAFKA: kafka:29092

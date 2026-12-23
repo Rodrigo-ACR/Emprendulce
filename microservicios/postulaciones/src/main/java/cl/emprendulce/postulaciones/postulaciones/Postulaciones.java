@@ -1,5 +1,6 @@
 package cl.emprendulce.postulaciones.postulaciones;
 
+import cl.emprendulce.postulaciones.comun.Cifrado;
 import cl.emprendulce.postulaciones.comun.ErrorNegocio;
 import cl.emprendulce.postulaciones.comun.Persona;
 import cl.emprendulce.postulaciones.comun.Rut;
@@ -27,8 +28,11 @@ public class Postulaciones {
     private final NamedParameterJdbcTemplate db;
     private final Geocodificador geo;
     private final JsonMapper json;
+    private final cl.emprendulce.postulaciones.comun.Cifrado cifrado;   // RUT y teléfono van cifrados
 
-    public Postulaciones(NamedParameterJdbcTemplate db, Geocodificador geo, JsonMapper json) {
+    public Postulaciones(NamedParameterJdbcTemplate db, Geocodificador geo, JsonMapper json,
+                         cl.emprendulce.postulaciones.comun.Cifrado cifrado) {
+        this.cifrado = cifrado;
         this.db = db;
         this.geo = geo;
         this.json = json;
@@ -57,7 +61,9 @@ public class Postulaciones {
         // 2. RUT
         if (!Rut.valido(f.rut())) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "El RUT no es válido. Revisa el número y el dígito verificador.");
         String rut = Rut.limpiar(f.rut());
-        Integer usado = db.queryForObject("select count(*) from emprendulce.pastelerias where upper(rut) = :r", Map.of("r", rut), Integer.class);
+        // El RUT está cifrado en la base: se compara su huella
+        String huella = cifrado.huella(rut);
+        Integer usado = db.queryForObject("select count(*) from emprendulce.pastelerias where rut_huella = :h", Map.of("h", huella), Integer.class);
         if (usado != null && usado > 0) throw new ErrorNegocio(HttpStatus.CONFLICT, "Ese RUT ya tiene una pastelería en Emprendulce.");
 
         // 3. Archivos: solo rutas de su propia carpeta, con nombre al azar y la extensión que corresponde
@@ -70,13 +76,13 @@ public class Postulaciones {
 
         // 4. Guardar
         var fila = db.queryForMap("""
-                insert into emprendulce.postulaciones (usuario_id, nombre_pasteleria, rut, comuna, descripcion, resolucion_sanitaria,
+                insert into emprendulce.postulaciones (usuario_id, nombre_pasteleria, rut, rut_huella, comuna, descripcion, resolucion_sanitaria,
                                                        telefono, direccion, fotos, foto_local)
-                values (:u, :nombre, :rut, :comuna, :desc, :res, :tel, :dir, cast(:fotos as jsonb), :local)
+                values (:u, :nombre, :rut, :huella, :comuna, :desc, :res, :tel, :dir, cast(:fotos as jsonb), :local)
                 returning id, numero""",
-                new MapSqlParameterSource("u", p.id()).addValue("nombre", f.nombrePasteleria().strip()).addValue("rut", rut)
+                new MapSqlParameterSource("u", p.id()).addValue("nombre", f.nombrePasteleria().strip()).addValue("rut", cifrado.cifrar(rut)).addValue("huella", huella)
                         .addValue("comuna", f.comuna().strip()).addValue("desc", f.descripcionLimpia()).addValue("res", f.resolucion())
-                        .addValue("tel", f.telefonoLimpio()).addValue("dir", f.direccion().strip())
+                        .addValue("tel", cifrado.cifrar(f.telefonoLimpio())).addValue("dir", f.direccion().strip())
                         .addValue("fotos", json.writeValueAsString(fotos))
                         .addValue("local", f.fotoLocal() == null || f.fotoLocal().isBlank() ? null : f.fotoLocal()));
         String numero = numero(fila.get("numero"));
@@ -114,6 +120,8 @@ public class Postulaciones {
         for (Map<String, Object> f : filas) {
             Map<String, Object> m = new LinkedHashMap<>(f);
             m.put("numero", numero(f.get("numero")));
+            m.put("rut", cifrado.descifrar((String) f.get("rut")));            // el admin los ve descifrados
+            m.put("telefono", cifrado.descifrar((String) f.get("telefono")));
             m.put("fotos", json.readValue((String) f.get("fotos"), List.class));
             salida.add(m);
         }
@@ -130,7 +138,7 @@ public class Postulaciones {
     public Aviso decidir(Persona admin, UUID id, Formularios.Decision d) {
         soloAdmin(admin);
         var filas = db.queryForList("""
-                select po.id, po.numero, po.usuario_id, po.nombre_pasteleria, po.rut, po.comuna, po.direccion, po.descripcion,
+                select po.id, po.numero, po.usuario_id, po.nombre_pasteleria, po.rut, po.rut_huella, po.comuna, po.direccion, po.descripcion,
                        po.estado::text estado, u.nombre, u.correo::text correo
                 from emprendulce.postulaciones po join emprendulce.usuarios u on u.id = po.usuario_id
                 where po.id = :id for update of po""", Map.of("id", id));
@@ -157,11 +165,14 @@ public class Postulaciones {
         Geocodificador.Punto punto = geo.ubicar(direccion, (String) po.get("comuna"));
         String slug = slugUnico(nombre);
         UUID pasteleria = db.queryForObject("""
-                insert into emprendulce.pastelerias (usuario_id, postulacion_id, nombre, slug, rut, historia, direccion, comuna, ubicacion)
-                values (:u, :po, :nombre, :slug, :rut, :historia, :dir, :comuna, ST_MakePoint(:lng, :lat)::geography)
+                insert into emprendulce.pastelerias (usuario_id, postulacion_id, nombre, slug, rut, rut_huella, historia, direccion, comuna, ubicacion)
+                values (:u, :po, :nombre, :slug, :rut, :huella, :historia, :dir, :comuna, ST_MakePoint(:lng, :lat)::geography)
                 returning id""",
                 new MapSqlParameterSource("u", po.get("usuario_id")).addValue("po", id).addValue("nombre", nombre).addValue("slug", slug)
-                        .addValue("rut", po.get("rut")).addValue("historia", po.get("descripcion"))
+                        // El RUT pasa tal cual (ya cifrado) con su huella; si era antiguo sin cifrar, se cifra aquí
+                        .addValue("rut", Cifrado.esCifrado((String) po.get("rut")) ? po.get("rut") : cifrado.cifrar((String) po.get("rut")))
+                        .addValue("huella", po.get("rut_huella") != null ? po.get("rut_huella") : cifrado.huella(cifrado.descifrar((String) po.get("rut"))))
+                        .addValue("historia", po.get("descripcion"))
                         .addValue("dir", direccion.isBlank() ? po.get("comuna") : direccion).addValue("comuna", po.get("comuna"))
                         .addValue("lat", punto.lat()).addValue("lng", punto.lng()), UUID.class);
         db.update("update emprendulce.postulaciones set estado = 'aprobada', revisada_por = :a where id = :id", Map.of("a", admin.id(), "id", id));

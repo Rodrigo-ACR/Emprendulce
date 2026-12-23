@@ -30,8 +30,10 @@ public class Pedidos {
 
     private final NamedParameterJdbcTemplate db;
     private final Eventos eventos;
+    private final cl.emprendulce.pedidos.comun.Cifrado cifrado;   // las direcciones de las clientas van cifradas
 
-    public Pedidos(NamedParameterJdbcTemplate db, Eventos eventos) {
+    public Pedidos(NamedParameterJdbcTemplate db, Eventos eventos, cl.emprendulce.pedidos.comun.Cifrado cifrado) {
+        this.cifrado = cifrado;
         this.db = db;
         this.eventos = eventos;
     }
@@ -159,8 +161,10 @@ public class Pedidos {
         return db.queryForObject("""
                 insert into emprendulce.direcciones (usuario_id, calle, numero, depto, comuna, referencia)
                 values (:u, :calle, :numero, :depto, :comuna, :ref) returning id""",
-                new MapSqlParameterSource("u", p.id()).addValue("calle", limpiar(d.calle())).addValue("numero", limpiar(d.numero()))
-                        .addValue("depto", limpiar(d.depto())).addValue("comuna", limpiar(d.comuna())).addValue("ref", limpiar(d.referencia())),
+                // Calle, número, depto y referencia se guardan cifrados (la comuna no)
+                new MapSqlParameterSource("u", p.id()).addValue("calle", cifrado.cifrar(limpiar(d.calle())))
+                        .addValue("numero", cifrado.cifrar(limpiar(d.numero()))).addValue("depto", cifrado.cifrar(limpiar(d.depto())))
+                        .addValue("comuna", limpiar(d.comuna())).addValue("ref", cifrado.cifrar(limpiar(d.referencia()))),
                 UUID.class);
     }
 
@@ -185,9 +189,12 @@ public class Pedidos {
 
     /** Las direcciones guardadas de la clienta (para elegir en el pago), sin las borradas y la principal primero. */
     public List<Map<String, Object>> misDirecciones(Persona p) {
-        return db.queryForList("""
+        List<Map<String, Object>> lista = db.queryForList("""
                 select id, alias, calle, numero, depto, comuna from emprendulce.direcciones
                 where usuario_id = :u and eliminado_en is null order by principal desc, creado_en desc limit 10""", Map.of("u", p.id()));
+        // Se descifran antes de mandarlas a la web
+        for (Map<String, Object> d : lista) for (String k : List.of("calle", "numero", "depto")) d.put(k, cifrado.descifrar((String) d.get(k)));
+        return lista;
     }
 
     /** Mis pedidos (los últimos 30), sin los que nunca se pagaron. */
@@ -206,7 +213,7 @@ public class Pedidos {
                 select pe.id, pe.codigo, pe.estado::text estado, pe.tipo_entrega::text tipo_entrega, pe.entrega_programada, pe.subtotal, pe.motivo_rechazo,
                        pe.despacho, pe.total, pe.nota, pe.alergia_avisada, pe.aceptar_antes, pe.creado_en, pe.clienta_id, pe.pasteleria_id,
                        pa.nombre pasteleria, pa.slug, pa.direccion pasteleria_direccion,
-                       d.calle || ' ' || d.numero || coalesce(', ' || d.depto, '') || ', ' || d.comuna direccion,
+                       d.calle dir_calle, d.numero dir_numero, d.depto dir_depto, d.comuna dir_comuna,
                        (select g.boleta from emprendulce.pagos g where g.pedido_id = pe.id and g.estado in ('aprobado', 'reembolso_pendiente', 'reembolsado') limit 1) boleta,
                        (select g.estado::text from emprendulce.pagos g where g.pedido_id = pe.id order by g.creado_en desc limit 1) pago
                 from emprendulce.pedidos pe join emprendulce.pastelerias pa on pa.id = pe.pasteleria_id
@@ -220,6 +227,7 @@ public class Pedidos {
         UUID id = (UUID) d.remove("id");
         d.remove("clienta_id");
         d.remove("pasteleria_id");
+        armarDireccion(d);
         d.put("items", items(id));
         d.put("historial", db.queryForList("select estado::text estado, creado_en from emprendulce.pedido_estados where pedido_id = :id order by id", Map.of("id", id)));
         // La reseña del pedido (si ya opinó) y si todavía puede opinar (solo la clienta, con el pedido entregado)
@@ -315,7 +323,7 @@ public class Pedidos {
                 select pe.id, pe.tipo_entrega::text tipo_entrega, pe.entrega_programada, pe.subtotal, pe.despacho, pe.comision, pe.total,
                        pe.alergia_avisada, uc.nombre clienta_nombre, uc.correo clienta_correo, pa.nombre pasteleria, pa.direccion || ', ' || pa.comuna pasteleria_direccion,
                        up.nombre pasteleria_nombre, up.correo pasteleria_correo,
-                       d.calle || ' ' || d.numero || coalesce(', ' || d.depto, '') || ', ' || d.comuna direccion,
+                       d.calle dir_calle, d.numero dir_numero, d.depto dir_depto, d.comuna dir_comuna,
                        (select g.boleta from emprendulce.pagos g where g.pedido_id = pe.id and g.estado = 'aprobado' limit 1) boleta
                 from emprendulce.pedidos pe
                 join emprendulce.usuarios uc on uc.id = pe.clienta_id
@@ -323,6 +331,7 @@ public class Pedidos {
                 join emprendulce.usuarios up on up.id = pa.usuario_id
                 left join emprendulce.direcciones d on d.id = pe.direccion_id
                 where pe.codigo = :c""", Map.of("c", codigo)));
+        armarDireccion(d);
         UUID id = (UUID) d.remove("id");
         d.put("items", items(id));
         // La fecha viaja en formato ISO (UTC) para que Notificaciones la muestre en hora de Chile
@@ -371,6 +380,18 @@ public class Pedidos {
     }
 
     // ----- Ayudantes -----
+
+    /**
+     * Descifra la dirección de despacho y la deja en un solo texto: "Calle 123, depto 4, Comuna".
+     * Saca los campos sueltos (dir_*) para que no viajen a la web ni a los correos.
+     */
+    private void armarDireccion(Map<String, Object> d) {
+        String calle = cifrado.descifrar((String) d.remove("dir_calle"));
+        String numero = cifrado.descifrar((String) d.remove("dir_numero"));
+        String depto = cifrado.descifrar((String) d.remove("dir_depto"));
+        String comuna = (String) d.remove("dir_comuna");
+        d.put("direccion", calle == null ? null : calle + " " + numero + (depto == null || depto.isBlank() ? "" : ", " + depto) + ", " + comuna);
+    }
 
     /** Le dice a la base quién hace el cambio (lo usan el historial y la auditoría). */
     private void marcarAutor(Persona p) {

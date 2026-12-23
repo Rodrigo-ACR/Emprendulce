@@ -30,12 +30,19 @@ public class Usuario {
     @Column(nullable = false, columnDefinition = "citext")
     private String correo;
 
-    @Column(length = 15)
+    /** Teléfono: se guarda cifrado (archivo 27). Aquí siempre está descifrado. */
+    @Convert(converter = cl.emprendulce.usuarios.comun.DatoCifrado.class)
+    @Column(columnDefinition = "text")
     private String telefono;
 
-    /** RUT de la cuenta (opcional), siempre como 12345678-9. Lo valida "Mis datos" y la base. */
-    @Column(length = 12)
+    /** RUT de la cuenta (opcional), siempre como 12345678-9. Lo valida "Mis datos"; se guarda cifrado. */
+    @Convert(converter = cl.emprendulce.usuarios.comun.DatoCifrado.class)
+    @Column(columnDefinition = "text")
     private String rut;
+
+    /** Huella del RUT (HMAC): la base la usa para que no haya dos cuentas con el mismo RUT. */
+    @Column(name = "rut_huella", length = 64)
+    private String rutHuella;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb", nullable = false)
@@ -101,5 +108,7 @@ public class Usuario {
     // ----- Para "Mis datos" -----
     public String getRut() { return rut; }
     public void setRut(String rut) { this.rut = rut; }
+    public String getRutHuella() { return rutHuella; }
+    public void setRutHuella(String rutHuella) { this.rutHuella = rutHuella; }
     public java.time.OffsetDateTime getCreadoEn() { return creadoEn; }
 }

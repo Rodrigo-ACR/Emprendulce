@@ -11,13 +11,17 @@ SET search_path TO emprendulce, public;
 
 -- RUT de la cuenta (opcional)
 ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS rut VARCHAR(12);
+-- Formato y único: solo si todavía no se corrió el archivo 27 (desde ahí el RUT va cifrado y lo único es su huella)
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'usuarios_rut_formato') THEN
-        ALTER TABLE usuarios ADD CONSTRAINT usuarios_rut_formato CHECK (rut IS NULL OR rut ~ '^[0-9]{7,8}-[0-9K]$');
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_schema = 'emprendulce' AND table_name = 'usuarios' AND column_name = 'rut_huella') THEN
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'usuarios_rut_formato') THEN
+            ALTER TABLE usuarios ADD CONSTRAINT usuarios_rut_formato CHECK (rut IS NULL OR rut ~ '^[0-9]{7,8}-[0-9K]$');
+        END IF;
+        CREATE UNIQUE INDEX IF NOT EXISTS usuarios_rut_unico ON usuarios (rut) WHERE rut IS NOT NULL;
     END IF;
 END $$;
-CREATE UNIQUE INDEX IF NOT EXISTS usuarios_rut_unico ON usuarios (rut) WHERE rut IS NOT NULL;
 
 -- Direcciones escondidas en vez de borradas
 ALTER TABLE direcciones ADD COLUMN IF NOT EXISTS eliminado_en TIMESTAMPTZ;

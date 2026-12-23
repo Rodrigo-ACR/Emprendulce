@@ -30,6 +30,7 @@ class MisDatosTest {
 
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate db;
+    @Autowired cl.emprendulce.usuarios.comun.Cifrado cifrado;
     @MockitoBean KafkaTemplate<String, String> kafka;
 
     static final RequestPostProcessor PAULA = token("fb-prueba-paula", 500, "paula@prueba.cl");
@@ -142,7 +143,8 @@ class MisDatosTest {
         mvc.perform(delete("/usuarios/yo/direcciones/" + casaDePaula).with(OLGA)).andExpect(status().isNotFound());
         mvc.perform(patch("/usuarios/yo/direcciones/" + casaDePaula + "/principal").with(OLGA)).andExpect(status().isNotFound());
         // La de Paula sigue igual
-        assertThat(db.queryForObject("select calle from emprendulce.direcciones where id = ?::uuid", String.class, casaDePaula))
+        // (en la base va cifrada: se compara descifrándola)
+        assertThat(cifrado.descifrar(db.queryForObject("select calle from emprendulce.direcciones where id = ?::uuid", String.class, casaDePaula)))
                 .isEqualTo("Av. Concha y Toro");
     }
 
@@ -211,5 +213,36 @@ class MisDatosTest {
         // Sin colores: vuelve a los de siempre
         mvc.perform(put("/usuarios/yo/avatar").with(PAULA).contentType("application/json").content("{\"avatar\":\"usuario-04\"}"))
            .andExpect(jsonPath("$.colores.length()").value(0));
+    }
+
+    @Test @Order(11)
+    void rutTelefonoYDireccionesVanCifrados() throws Exception {
+        // En la base: el RUT y el teléfono de Paula cifrados ("v1:...") y con huella; nunca el dato a la vista
+        var u = db.queryForMap("select rut, telefono, rut_huella from emprendulce.usuarios where firebase_uid = 'fb-prueba-paula'");
+        assertThat((String) u.get("rut")).startsWith("v1:").doesNotContain("16234567");
+        assertThat((String) u.get("telefono")).startsWith("v1:").doesNotContain("987654321");
+        assertThat(((String) u.get("rut_huella")).strip()).hasSize(64);
+        // Dos cifrados del mismo dato no se parecen (cada uno con su número al azar)
+        var otra = db.queryForObject("select calle from emprendulce.direcciones where usuario_id = (select id from emprendulce.usuarios where firebase_uid = 'fb-prueba-paula') limit 1", String.class);
+        assertThat(otra).startsWith("v1:");
+        // Pero la API los entrega descifrados
+        mvc.perform(get("/usuarios/yo/datos").with(PAULA)).andExpect(jsonPath("$.rut").value("16234567-2"));
+        mvc.perform(get("/usuarios/yo/direcciones").with(PAULA)).andExpect(jsonPath("$[0].calle").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.startsWith("v1:"))));
+    }
+
+    @Test @Order(12)
+    void losDatosAntiguosSeCifranAlPartir(@Autowired cl.emprendulce.usuarios.comun.CifrarAntiguos cifrar) throws Exception {
+        // Un dato antiguo sin cifrar (como los de antes del archivo 27)
+        db.update("update emprendulce.usuarios set rut = '11111111-1', rut_huella = null, telefono = '+56911112222' where firebase_uid = 'fb-prueba-olga'");
+        mvc.perform(get("/usuarios/yo/datos").with(OLGA)).andExpect(jsonPath("$.rut").value("11111111-1"));   // se lee igual
+        cifrar.run(null);
+        var u = db.queryForMap("select rut, telefono, rut_huella from emprendulce.usuarios where firebase_uid = 'fb-prueba-olga'");
+        assertThat((String) u.get("rut")).startsWith("v1:");
+        assertThat((String) u.get("telefono")).startsWith("v1:");
+        assertThat(u.get("rut_huella")).isNotNull();
+        mvc.perform(get("/usuarios/yo/datos").with(OLGA)).andExpect(jsonPath("$.rut").value("11111111-1")).andExpect(jsonPath("$.celular").value("+56911112222"));
+        // Con la huella, la base no deja usar ese RUT en otra cuenta
+        mvc.perform(put("/usuarios/yo/datos").with(PAULA).contentType("application/json").content("{\"nombre\":\"Paula\",\"rut\":\"11.111.111-1\"}"))
+           .andExpect(status().isConflict());
     }
 }

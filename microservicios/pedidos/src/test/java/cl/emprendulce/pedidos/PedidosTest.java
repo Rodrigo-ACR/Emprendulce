@@ -79,7 +79,11 @@ class PedidosTest {
         d.update("delete from emprendulce.pedido_estados where pedido_id in " + ids);
         d.update("delete from emprendulce.pedido_items where pedido_id in " + ids);
         d.update("delete from emprendulce.pedidos where nota = 'prueba automatica'");
-        d.update("delete from emprendulce.direcciones where calle = 'Calle de prueba'");
+        // Direcciones de prueba (van cifradas, así que se buscan por dueña, fecha y que ningún pedido las use)
+        d.update("""
+                delete from emprendulce.direcciones dd where dd.creado_en > now() - interval '1 day'
+                and dd.usuario_id = (select id from emprendulce.usuarios where firebase_uid = 'fb-camila-003')
+                and not exists (select 1 from emprendulce.pedidos pe where pe.direccion_id = dd.id)""");
     }
 
     @Test @Order(1)
@@ -121,6 +125,8 @@ class PedidosTest {
                 .content(pedido(ITEMS, "despacho", "\"direccionNueva\":{\"calle\":\"Calle de prueba\",\"numero\":\"12\",\"comuna\":\"Puente Alto\"},", 72)))
            .andExpect(status().isCreated());
         mvc.perform(get("/pedidos/direcciones").with(c)).andExpect(jsonPath("$[*].calle", hasItem("Calle de prueba")));
+        // En la base la calle va cifrada (la web la recibe descifrada)
+        assertThat(db.queryForObject("select count(*) from emprendulce.direcciones where calle = 'Calle de prueba'", Integer.class)).isZero();
     }
 
     @Test @Order(3)
