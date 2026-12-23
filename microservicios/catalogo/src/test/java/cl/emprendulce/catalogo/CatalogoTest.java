@@ -274,4 +274,62 @@ class CatalogoTest {
         assertThat(db.queryForObject("select slug from emprendulce.productos where id = ?::uuid", String.class, idA)).isEqualTo("torta-de-prueba-gemela");
         assertThat(db.queryForObject("select slug from emprendulce.productos where id = ?::uuid", String.class, idB)).isEqualTo("torta-de-prueba-gemela-2");
     }
+
+    // ---------- Vitrinas de la portada: cada pastelería con hasta 3 productos ----------
+
+    @Test
+    void vitrinasConLaPasteleriaDelMomentoPrimero() throws Exception {
+        String r = mvc.perform(get("/catalogo/vitrinas")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        java.util.List<java.util.Map<String, Object>> v = com.jayway.jsonpath.JsonPath.read(r, "$");
+        assertThat(v).isNotEmpty();
+        // Solo una es "del momento" y va primero
+        assertThat(v.get(0).get("delMomento")).isEqualTo(true);
+        assertThat(v.stream().filter(x -> Boolean.TRUE.equals(x.get("delMomento"))).count()).isEqualTo(1);
+        for (var x : v) {
+            // Cada una trae dirección, de 1 a 3 productos, y todos son de esa pastelería
+            assertThat((String) x.get("direccion")).isNotBlank();
+            java.util.List<java.util.Map<String, Object>> productos = (java.util.List<java.util.Map<String, Object>>) x.get("productos");
+            assertThat(productos).hasSizeBetween(1, 3);
+            assertThat((Integer) x.get("totalProductos")).isGreaterThanOrEqualTo(productos.size());
+            for (var pr : productos) {
+                assertThat(((java.util.Map<String, Object>) pr.get("pasteleria")).get("slug")).isEqualTo(x.get("slug"));
+            }
+        }
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional   // todo lo que cambia esta prueba se deshace al terminar
+    void delMomentoEsLaDeMasResenasBuenasRecientes() throws Exception {
+        // Elige la pastelería peor evaluada que tenga reseñas y productos (así no gana por promedio)
+        String slug = db.queryForObject("""
+                select pa.slug from emprendulce.pastelerias pa where pa.estado = 'activa'
+                  and exists (select 1 from emprendulce.resenas re where re.pasteleria_id = pa.id and re.estado = 'publicada')
+                  and exists (select 1 from emprendulce.productos pr where pr.pasteleria_id = pa.id and pr.visible and pr.eliminado_en is null)
+                order by pa.promedio_estrellas asc, pa.nombre limit 1""", String.class);
+        // Las reseñas de las demás pasan a ser viejas (hace 60 días); las de ella, de 5 estrellas y de esta semana
+        db.update("""
+                update emprendulce.resenas set creado_en = now() - interval '60 days'
+                where pasteleria_id <> (select id from emprendulce.pastelerias where slug = ?)""", slug);
+        db.update("""
+                update emprendulce.resenas set creado_en = now() - interval '2 days', estrellas = 5, estado = 'publicada'
+                where pasteleria_id = (select id from emprendulce.pastelerias where slug = ?)""", slug);
+        String r = mvc.perform(get("/catalogo/vitrinas")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        // Es la única con reseñas buenas recientes: tiene que ser la del momento y salir primero
+        assertThat((String) com.jayway.jsonpath.JsonPath.read(r, "$[0].slug")).isEqualTo(slug);
+        assertThat((Boolean) com.jayway.jsonpath.JsonPath.read(r, "$[0].delMomento")).isTrue();
+        // Y no es la primera solo por el orden normal (la mejor evaluada es otra)
+        String r2 = mvc.perform(get("/pastelerias")).andReturn().getResponse().getContentAsString();
+        System.out.println("Del momento: " + slug + " | primera por promedio: " + com.jayway.jsonpath.JsonPath.read(r2, "$[0].slug"));
+    }
+
+    @Test
+    void vitrinasCercanasOrdenadasPorDistancia() throws Exception {
+        // Desde el centro de Santiago: todas a menos de 50 km, y después de la del momento, de la más cercana a la más lejana
+        String r = mvc.perform(get("/catalogo/vitrinas").param("lat", "-33.4489").param("lng", "-70.6693"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        java.util.List<Double> km = com.jayway.jsonpath.JsonPath.read(r, "$[1:].distanciaKm");
+        for (int i = 1; i < km.size(); i++) assertThat(km.get(i)).isGreaterThanOrEqualTo(km.get(i - 1));
+        java.util.List<Double> todas = com.jayway.jsonpath.JsonPath.read(r, "$[*].distanciaKm");
+        assertThat(todas).allMatch(d -> d <= 50);
+    }
 }

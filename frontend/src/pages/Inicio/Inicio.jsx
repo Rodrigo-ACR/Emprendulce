@@ -2,6 +2,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import Icono from '../../components/Icono/Icono.jsx';
 import BannerPortada from '../../components/BannerPortada/BannerPortada.jsx';
+import VitrinasPastelerias from '../../components/VitrinasPastelerias/VitrinasPastelerias.jsx';
 import Boton from '../../components/Boton/Boton.jsx';
 import Grilla from '../../components/Grilla/Grilla.jsx';
 import TarjetaProducto from '../../components/TarjetaProducto/TarjetaProducto.jsx';
@@ -102,6 +103,17 @@ export default function Inicio() {
             </Categoria>
           )} />
       </Seccion>
+
+      {/* Productos y pastelerías: una tarjeta por pastelería con sus productos, la "del momento" primero */}
+      {d.vitrinas?.length > 0 && (
+        <Seccion aria-labelledby="t-vitrinas">
+          <div className="titulo">
+            <h2 id="t-vitrinas">Productos y pastelerías</h2>
+            <Link className="ver" to="/buscar">Ver todo</Link>
+          </div>
+          <VitrinasPastelerias vitrinas={d.vitrinas} />
+        </Seccion>
+      )}
 
       {/* Carrusel de pastelerías: se mueve solo y se detiene con el mouse o el teclado */}
       {tiendas.datos?.length > 0 && (

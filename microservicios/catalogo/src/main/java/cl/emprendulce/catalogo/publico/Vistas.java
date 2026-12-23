@@ -41,6 +41,15 @@ public final class Vistas {
                                     int totalResenas, String colorEstrellas, String nivel, Double distanciaKm,
                                     int productos, String foto, Double lat, Double lng) {}
 
+    /**
+     * Vitrina de la portada: una pastelería con algunos de sus productos.
+     * delMomento = true en la que tiene más reseñas buenas (4 o 5 estrellas) en los últimos 30 días.
+     * totalProductos = cuántos tiene en total (en la tarjeta se muestran hasta 3).
+     */
+    public record Vitrina(String nombre, String slug, String foto, String direccion, String comuna, boolean verificada,
+                          double promedio, int totalResenas, String colorEstrellas, String nivel, Double distanciaKm,
+                          boolean delMomento, int totalProductos, List<TarjetaProducto> productos) {}
+
     public record Pack(String id, String titulo, String descripcion, int precioOriginal, int precio, int disponibles,
                        String retiroHasta, double distanciaKm, String pasteleria, String slug, String nivel) {}
 }

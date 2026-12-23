@@ -56,7 +56,7 @@ public class Agregados {
     }
 
     /**
-     * Portada de la web: 4 consultas a Catálogo y 1 a Archivos (la imagen del banner), en paralelo.
+     * Portada de la web: 5 consultas a Catálogo y 1 a Archivos (la imagen del banner), en paralelo.
      * lat y lng (opcionales) sirven para ordenar packs y pastelerías por cercanía.
      * El navegador la puede guardar 60 segundos (es la misma para todos).
      */
@@ -68,7 +68,9 @@ public class Agregados {
                 "categorias", pedir(catalogo, "/catalogo/categorias", null),
                 "destacados", pedir(catalogo, "/catalogo/productos?orden=estrellas&tamano=8", null),
                 "packs", pedir(catalogo, "/catalogo/packs" + (punto.isEmpty() ? "" : "?" + punto), null),
-                "pastelerias", pedir(catalogo, "/pastelerias" + (punto.isEmpty() ? "" : "?" + punto), null)))
+                "pastelerias", pedir(catalogo, "/pastelerias" + (punto.isEmpty() ? "" : "?" + punto), null),
+                // Vitrinas: cada pastelería con hasta 3 productos, la "del momento" primero
+                "vitrinas", pedir(catalogo, "/catalogo/vitrinas" + (punto.isEmpty() ? "" : "?" + punto), null)))
             .map(r -> ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofSeconds(60)).cachePublic()).body(r));
     }
 

@@ -7,6 +7,7 @@ import java.sql.SQLException;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -184,6 +185,79 @@ public class CatalogoRepositorio {
                 Estrellas.color(r.getDouble("promedio_estrellas"), r.getInt("total_resenas")), r.getString("nivel"),
                 r.getObject("distancia") == null ? null : r.getDouble("distancia"), r.getInt("productos"), r.getString("foto"),
                 r.getObject("lat") == null ? null : r.getDouble("lat"), r.getObject("lng") == null ? null : r.getDouble("lng")));
+    }
+
+    /** Cuántas pastelerías salen en las vitrinas de la portada y cuántos productos de cada una. */
+    static final int VITRINAS_MAXIMO = 10;
+    static final int PRODUCTOS_POR_VITRINA = 3;
+
+    /**
+     * Vitrinas de la portada: pastelerías activas que tienen productos, cada una con hasta 3.
+     * 1. Elige las pastelerías (si hay punto, solo las que están a menos de km) y calcula "del momento":
+     *    reseñas publicadas de 4 o 5 estrellas en los últimos 30 días.
+     * 2. Orden: la del momento primero; después la más cercana (si hay punto) o la mejor evaluada.
+     * 3. Trae los productos de esas pastelerías, hasta 3 por cada una (los más reseñados y luego los más nuevos).
+     */
+    public List<Vitrina> vitrinas(Double lat, Double lng, Double km) {
+        boolean hayPunto = lat != null && lng != null;
+        var p = new MapSqlParameterSource("lat", hayPunto ? lat : 0.0).addValue("lng", hayPunto ? lng : 0.0)
+                .addValue("hayPunto", hayPunto).addValue("metros", (km == null ? 50 : Math.min(km, 50)) * 1000)
+                .addValue("maximo", VITRINAS_MAXIMO);
+        // 1. Las pastelerías, con su puntaje "del momento" y cuántos productos tienen
+        record Fila(String id, Vitrina v, int puntaje) {}
+        List<Fila> filas = db.query("""
+                select pa.id::text id, pa.nombre, pa.slug, coalesce(pa.foto_local, pa.foto_chef) foto, pa.direccion, pa.comuna,
+                       pa.verificada, pa.promedio_estrellas, pa.total_resenas, pa.nivel,
+                       case when :hayPunto then round((ST_Distance(pa.ubicacion, ST_MakePoint(:lng, :lat)::geography) / 1000)::numeric, 1) end distancia,
+                       (select count(*) from emprendulce.resenas re where re.pasteleria_id = pa.id and re.estado = 'publicada'
+                          and re.estrellas >= 4 and re.creado_en > now() - interval '30 days') puntaje,
+                       (select count(*) from emprendulce.productos pr where pr.pasteleria_id = pa.id
+                          and pr.visible and pr.eliminado_en is null) productos
+                from emprendulce.pastelerias pa
+                where pa.estado = 'activa'
+                  and (not :hayPunto or ST_DWithin(pa.ubicacion, ST_MakePoint(:lng, :lat)::geography, :metros))
+                  and exists (select 1 from emprendulce.productos pr where pr.pasteleria_id = pa.id and pr.visible and pr.eliminado_en is null)
+                order by case when :hayPunto then ST_Distance(pa.ubicacion, ST_MakePoint(:lng, :lat)::geography) end,
+                         pa.promedio_estrellas desc, pa.nombre
+                limit :maximo""", p, (r, i) -> new Fila(r.getString("id"), new Vitrina(r.getString("nombre"), r.getString("slug"),
+                r.getString("foto"), r.getString("direccion"), r.getString("comuna"), r.getBoolean("verificada"),
+                r.getDouble("promedio_estrellas"), r.getInt("total_resenas"),
+                Estrellas.color(r.getDouble("promedio_estrellas"), r.getInt("total_resenas")), r.getString("nivel"),
+                r.getObject("distancia") == null ? null : r.getDouble("distancia"), false, r.getInt("productos"), List.of()),
+                r.getInt("puntaje")));
+        if (filas.isEmpty()) return List.of();
+
+        // 2. La del momento: la de más reseñas buenas recientes; si empatan, la de mejor promedio (y si nadie tiene, la mejor evaluada)
+        Fila momento = filas.stream()
+                .max(java.util.Comparator.comparingInt(Fila::puntaje).thenComparingDouble(f -> f.v().promedio())
+                        .thenComparing(f -> f.v().nombre(), java.util.Comparator.reverseOrder()))
+                .orElseThrow();
+
+        // 3. Hasta 3 productos por pastelería, en una sola consulta (row_number cuenta los productos dentro de cada pastelería)
+        p.addValue("ids", filas.stream().map(f -> java.util.UUID.fromString(f.id())).toList())
+         .addValue("porVitrina", PRODUCTOS_POR_VITRINA);
+        Map<String, List<TarjetaProducto>> productos = new java.util.HashMap<>();
+        db.query("""
+                select * from (
+                  select x.*, row_number() over (partition by x.pa_id order by x.resenas desc, x.creado_en desc) n
+                  from (""" + SELECT_TARJETA.replace("select pr.id,", "select pa.id::text pa_id, " +
+                        "(select count(*) from emprendulce.resenas re where re.producto_id = pr.id and re.estado = 'publicada') resenas, pr.id,")
+                        + " and pa.id in (:ids)" + GROUP_TARJETA + """
+                  ) x
+                ) y where n <= :porVitrina order by pa_id, n""", p,
+                (org.springframework.jdbc.core.RowCallbackHandler) r ->
+                        productos.computeIfAbsent(r.getString("pa_id"), k -> new java.util.ArrayList<>()).add(tarjeta(r, 0)));
+
+        // 4. Arma la lista final: la del momento primero, el resto en el orden de la consulta
+        List<Vitrina> salida = new java.util.ArrayList<>();
+        for (Fila f : filas) {
+            Vitrina v = f.v();
+            Vitrina lista = new Vitrina(v.nombre(), v.slug(), v.foto(), v.direccion(), v.comuna(), v.verificada(), v.promedio(),
+                    v.totalResenas(), v.colorEstrellas(), v.nivel(), v.distanciaKm(), f == momento, v.totalProductos(),
+                    productos.getOrDefault(f.id(), List.of()));
+            if (f == momento) salida.add(0, lista); else salida.add(lista);
+        }
+        return salida;
     }
 
     /** Packs sorpresa vigentes a menos de km del punto, del más cercano al más lejano. */

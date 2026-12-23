@@ -88,6 +88,16 @@ public class CatalogoControlador {
         return repo.pastelerias(lat, lng, km);
     }
 
+    /**
+     * Vitrinas de la portada: cada pastelería con hasta 3 productos, la "del momento" primero.
+     * Con lat y lng muestra solo las cercanas (máximo 50 km) ordenadas por distancia.
+     */
+    @GetMapping("/catalogo/vitrinas")
+    public List<Vitrina> vitrinas(@RequestParam(required = false) Double lat, @RequestParam(required = false) Double lng,
+                                  @RequestParam(required = false) Double km) {
+        return repo.vitrinas(lat, lng, km);
+    }
+
     /** Perfil público de una pastelería por su dirección corta (emprendulce.cl/p/dona-rosa). */
     @GetMapping("/pastelerias/{slug}")
     public PerfilPasteleria perfil(@PathVariable String slug) {
