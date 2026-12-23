@@ -332,4 +332,54 @@ class CatalogoTest {
         java.util.List<Double> todas = com.jayway.jsonpath.JsonPath.read(r, "$[*].distanciaKm");
         assertThat(todas).allMatch(d -> d <= 50);
     }
+
+    // ---------- Página de producto: reseñas, más de la pastelería y similares ----------
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional   // la reseña de prueba se deshace al terminar
+    void detalleTraeLasResenasDelProducto() throws Exception {
+        // Le pone a una reseña existente el producto c1 (Torta tres leches de Doña Rosa)
+        String c1 = "00000000-0000-0000-0000-0000000000c1";
+        db.update("""
+                update emprendulce.resenas set producto_id = ?::uuid, estrellas = 4, texto = 'Muy rica'
+                where id = (select id from emprendulce.resenas where pasteleria_id = (select pasteleria_id from emprendulce.productos where id = ?::uuid)
+                            and estado = 'publicada' order by creado_en desc limit 1)""", c1, c1);
+        mvc.perform(get("/catalogo/productos/" + c1)).andExpect(status().isOk())
+           .andExpect(jsonPath("$.resenas.total").value(1))
+           .andExpect(jsonPath("$.resenas.promedio").value(4.0))
+           .andExpect(jsonPath("$.resenas.ultimas[0].texto").value("Muy rica"))
+           .andExpect(jsonPath("$.resenas.ultimas[0].autora").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString(" "))));
+    }
+
+    @Test
+    void masDeLaMismaPasteleriaSinElProductoActual() throws Exception {
+        String c1 = "00000000-0000-0000-0000-0000000000c1";
+        String r = mvc.perform(get("/catalogo/productos/" + c1 + "/de-la-pasteleria")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        java.util.List<String> ids = com.jayway.jsonpath.JsonPath.read(r, "$[*].id");
+        java.util.List<String> slugs = com.jayway.jsonpath.JsonPath.read(r, "$[*].pasteleria.slug");
+        assertThat(ids).isNotEmpty().doesNotContain(c1);
+        assertThat(slugs).containsOnly("dona-rosa");
+    }
+
+    @Test
+    void similaresDeOtrasPasteleriasYPorPaginas() throws Exception {
+        String c1 = "00000000-0000-0000-0000-0000000000c1";   // es una torta
+        String r = mvc.perform(get("/catalogo/productos/" + c1 + "/similares").param("tamano", "1")).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        java.util.List<String> cat = com.jayway.jsonpath.JsonPath.read(r, "$.productos[*].categoria");
+        java.util.List<String> pa = com.jayway.jsonpath.JsonPath.read(r, "$.productos[*].pasteleria.slug");
+        assertThat(cat).hasSize(1).containsOnly("tortas");
+        assertThat(pa).doesNotContain("dona-rosa");
+        // Página siguiente: otro producto distinto (si hay)
+        if (Boolean.TRUE.equals(com.jayway.jsonpath.JsonPath.read(r, "$.hayMas"))) {
+            String r2 = mvc.perform(get("/catalogo/productos/" + c1 + "/similares").param("tamano", "1").param("pagina", "1"))
+                    .andReturn().getResponse().getContentAsString();
+            assertThat((String) com.jayway.jsonpath.JsonPath.read(r2, "$.productos[0].id"))
+                    .isNotEqualTo(com.jayway.jsonpath.JsonPath.read(r, "$.productos[0].id"));
+        }
+        // Un id que no existe no rompe nada: lista vacía
+        mvc.perform(get("/catalogo/productos/00000000-0000-0000-0000-000000000abc/similares"))
+           .andExpect(status().isOk()).andExpect(jsonPath("$.productos").isEmpty());
+    }
 }

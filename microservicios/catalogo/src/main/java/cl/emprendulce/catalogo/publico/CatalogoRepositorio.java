@@ -101,7 +101,72 @@ public class CatalogoRepositorio {
         if (filas.isEmpty()) return Optional.empty();
         Object[] f = filas.get(0);
         return Optional.of(new DetalleProducto(id.toString(), (String) f[0], (String) f[9], (String) f[1], (String) f[2], (Categoria) f[3],
-                (boolean) f[4], (boolean) f[5], (boolean) f[6], (int) f[7], tamanos(id), alergenosDe(id), (PasteleriaResumen) f[8]));
+                (boolean) f[4], (boolean) f[5], (boolean) f[6], (int) f[7], tamanos(id), alergenosDe(id), (PasteleriaResumen) f[8],
+                resenasDe(id)));
+    }
+
+    /** Cuántas reseñas de un producto se muestran en su página. */
+    static final int RESENAS_POR_PRODUCTO = 6;
+
+    /**
+     * Reseñas publicadas de un producto.
+     * 1. Promedio y total (solo las de este producto, no las de toda la pastelería).
+     * 2. Las últimas 6, con el primer nombre de quien la escribió (no se muestra el apellido).
+     */
+    private ResenasProducto resenasDe(UUID id) {
+        var p = new MapSqlParameterSource("id", id);
+        // 1. Promedio y total
+        Object[] resumen = db.queryForObject("""
+                select coalesce(round(avg(estrellas)::numeric, 1), 0) promedio, count(*) total
+                from emprendulce.resenas where producto_id = :id and estado = 'publicada'""", p,
+                (r, i) -> new Object[] {r.getDouble("promedio"), r.getInt("total")});
+        double promedio = (double) resumen[0];
+        int total = (int) resumen[1];
+        // 2. Las últimas
+        var dia = DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.of("es", "CL"));   // igual que en el perfil
+        List<Resena> ultimas = db.query("""
+                select r.id::text id, r.estrellas, r.texto, split_part(u.nombre, ' ', 1) autora, r.creado_en
+                from emprendulce.resenas r join emprendulce.usuarios u on u.id = r.clienta_id
+                where r.producto_id = :id and r.estado = 'publicada'
+                order by r.creado_en desc""" + " limit " + RESENAS_POR_PRODUCTO, p,
+                (r, i) -> new Resena(r.getString("id"), r.getInt("estrellas"), r.getString("texto"), r.getString("autora"),
+                        r.getObject("creado_en", java.time.OffsetDateTime.class).format(dia)));
+        return new ResenasProducto(promedio, total, Estrellas.color(promedio, total), ultimas);
+    }
+
+    /** Cuántos productos de la misma pastelería salen en el carrusel. */
+    static final int MISMA_PASTELERIA_MAXIMO = 12;
+
+    /** Otros productos de la misma pastelería (sin el que se está viendo), los más reseñados primero. */
+    public List<TarjetaProducto> deLaMismaPasteleria(UUID id) {
+        var p = new MapSqlParameterSource("id", id).addValue("hayPunto", false).addValue("lat", 0.0).addValue("lng", 0.0)
+                .addValue("maximo", MISMA_PASTELERIA_MAXIMO);
+        // (los textos van unidos con un espacio al inicio: los bloques de texto de Java no guardan los espacios de las puntas)
+        return db.query(SELECT_TARJETA + " " + """
+                and pr.pasteleria_id = (select pasteleria_id from emprendulce.productos where id = :id) and pr.id <> :id"""
+                + GROUP_TARJETA + " " + """
+                order by (select count(*) from emprendulce.resenas re where re.producto_id = pr.id and re.estado = 'publicada') desc,
+                          pr.creado_en desc limit :maximo""", p, this::tarjeta);
+    }
+
+    /**
+     * Productos parecidos: de la misma categoría pero de OTRAS pastelerías (las de la misma ya tienen su carrusel).
+     * Van las pastelerías mejor evaluadas primero. Por páginas, para el botón "Ver más".
+     * Pide uno más de los que muestra para saber si hay otra página.
+     */
+    public Pagina similares(UUID id, int pagina, int tamano) {
+        int t = Math.min(Math.max(tamano, 1), 12);
+        int pg = Math.max(pagina, 0);
+        var p = new MapSqlParameterSource("id", id).addValue("hayPunto", false).addValue("lat", 0.0).addValue("lng", 0.0)
+                .addValue("limite", t + 1).addValue("desde", pg * t);
+        List<TarjetaProducto> lista = db.query(SELECT_TARJETA + " " + """
+                and pr.categoria_id = (select categoria_id from emprendulce.productos where id = :id)
+                and pr.pasteleria_id <> (select pasteleria_id from emprendulce.productos where id = :id)"""
+                + GROUP_TARJETA + " " + """
+                order by pa.promedio_estrellas desc, pa.total_resenas desc, pr.id
+                 limit :limite offset :desde""", p, this::tarjeta);
+        boolean hayMas = lista.size() > t;
+        return new Pagina(hayMas ? lista.subList(0, t) : lista, hayMas);
     }
 
     /**

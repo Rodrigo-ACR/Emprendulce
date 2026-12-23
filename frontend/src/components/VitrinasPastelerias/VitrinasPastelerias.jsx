@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import styled from 'styled-components';
 import Icono from '../Icono/Icono.jsx';
+import FilaDeslizable from '../FilaDeslizable/FilaDeslizable.jsx';
 import Imagen from '../Imagen/Imagen.jsx';
 import Estrellas from '../Estrellas/Estrellas.jsx';
 import Verificado from '../Verificado/Verificado.jsx';
@@ -9,55 +9,11 @@ import { pesos } from '../../utils/formato.js';
 import { enlacePasteleria, enlaceProducto } from '../../utils/enlaces.js';
 
 /*
- * Esta parte arma la fila de tarjetas que se desliza hacia los lados.
- * - Cada tarjeta es una pastelería: foto chica, nombre, estrellas y dirección arriba; sus productos abajo.
- * - La tarjeta del medio queda centrada y se asoman las de los lados (scroll-snap centra sola la tarjeta).
- * - En PC hay flechas a los lados; en celular se desliza con el dedo.
+ * Tarjetas de la sección "Productos y pastelerías" de la portada.
+ * Cada tarjeta es una pastelería: foto chica, nombre, estrellas y dirección arriba; sus productos abajo.
+ * La fila que se desliza (de borde a borde, con flechas y puntitos) la arma FilaDeslizable.
  */
-const Marco = styled.div`
-  position: relative;
-
-  .pista {
-    display: flex;
-    gap: var(--esp-4);
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    padding: var(--esp-2) 11% var(--esp-4);   /* el espacio a los lados deja que se asomen las vecinas */
-    scroll-padding: 0 11%;
-    scrollbar-width: thin;
-  }
-  .pista:focus-visible { outline: 3px solid var(--color-primario); outline-offset: 4px; border-radius: var(--radio-l); }
-  @media (prefers-reduced-motion: no-preference) { .pista { scroll-behavior: smooth; } }
-
-  /* Flechas para pasar de tarjeta en PC */
-  .flecha {
-    position: absolute;
-    top: 50%;
-    transform: translateY(-50%);
-    z-index: 2;
-    width: 48px;
-    height: 48px;
-    border-radius: 50%;
-    border: 1px solid var(--color-borde);
-    background: var(--color-blanco);
-    box-shadow: var(--sombra);
-    display: grid;
-    place-items: center;
-    cursor: pointer;
-  }
-  .flecha:disabled { opacity: 0; pointer-events: none; }
-  .flecha.izq { left: 0; }
-  .flecha.der { right: 0; }
-
-  @media (max-width: 720px) {
-    .pista { padding: var(--esp-2) 6% var(--esp-4); scroll-padding: 0 6%; gap: var(--esp-3); }
-    .flecha { display: none; }
-  }
-`;
-
 const Tarjeta = styled.article`
-  flex: 0 0 min(820px, 78%);
-  scroll-snap-align: center;
   background: var(--color-blanco);
   border: 1px solid var(--color-borde);
   border-radius: 28px;
@@ -115,7 +71,6 @@ const Tarjeta = styled.article`
   .mas.solo-celular { display: none; }
 
   @media (max-width: 720px) {
-    flex-basis: 88%;
     padding: var(--esp-4);
     border-radius: 22px;
     .cabeza { grid-template-columns: 56px 1fr; align-items: start; }
@@ -182,44 +137,12 @@ function TarjetaVitrina({ v }) {
 /**
  * Sección "Productos y pastelerías" de la portada.
  * - vitrinas: lista que entrega el catálogo (la del momento viene primero).
- * Las flechas mueven la fila una tarjeta; se esconden al llegar a cada punta.
  */
 export default function VitrinasPastelerias({ vitrinas }) {
-  const pista = useRef(null);
-  const [puntas, setPuntas] = useState({ inicio: true, fin: false });
-
-  // Esta parte revisa si la fila está al principio o al final, para esconder la flecha que no sirve
-  const revisar = () => {
-    const el = pista.current;
-    if (!el) return;
-    setPuntas({ inicio: el.scrollLeft < 8, fin: el.scrollLeft + el.clientWidth > el.scrollWidth - 8 });
-  };
-  useEffect(() => {
-    revisar();
-    window.addEventListener('resize', revisar);
-    return () => window.removeEventListener('resize', revisar);
-  }, [vitrinas]);
-
-  // Mueve la fila el ancho de una tarjeta (dir = -1 a la izquierda, 1 a la derecha)
-  const mover = (dir) => {
-    const el = pista.current;
-    const tarjeta = el?.querySelector('article');
-    if (!el || !tarjeta) return;
-    el.scrollBy({ left: dir * (tarjeta.offsetWidth + 16) });
-  };
-
   if (!vitrinas?.length) return null;
   return (
-    <Marco>
-      <button type="button" className="flecha izq" onClick={() => mover(-1)} disabled={puntas.inicio} aria-label="Pastelería anterior">
-        <Icono carpeta="svg-flechas" nombre="izquierda" tam={22} />
-      </button>
-      <div className="pista" ref={pista} onScroll={revisar} tabIndex={0} role="region" aria-label="Pastelerías y sus productos">
-        {vitrinas.map((v) => <TarjetaVitrina key={v.slug} v={v} />)}
-      </div>
-      <button type="button" className="flecha der" onClick={() => mover(1)} disabled={puntas.fin} aria-label="Pastelería siguiente">
-        <Icono carpeta="svg-flechas" nombre="derecha" tam={22} />
-      </button>
-    </Marco>
+    <FilaDeslizable etiqueta="Pastelerías y sus productos" ancho="min(820px, 78%)" anchoCelular="88%">
+      {vitrinas.map((v) => <TarjetaVitrina key={v.slug} v={v} />)}
+    </FilaDeslizable>
   );
 }

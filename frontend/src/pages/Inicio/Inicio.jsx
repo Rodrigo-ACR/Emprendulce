@@ -104,6 +104,14 @@ export default function Inicio() {
           )} />
       </Seccion>
 
+      {/* Carrusel de pastelerías: se mueve solo y se detiene con el mouse o el teclado */}
+      {tiendas.datos?.length > 0 && (
+        <Seccion aria-labelledby="t-carrusel">
+          <div className="titulo"><h2 id="t-carrusel">Conoce a las pastelerías</h2></div>
+          <CarruselPastelerias pastelerias={tiendas.datos} />
+        </Seccion>
+      )}
+
       {/* Productos y pastelerías: una tarjeta por pastelería con sus productos, la "del momento" primero */}
       {d.vitrinas?.length > 0 && (
         <Seccion aria-labelledby="t-vitrinas">
@@ -112,14 +120,6 @@ export default function Inicio() {
             <Link className="ver" to="/buscar">Ver todo</Link>
           </div>
           <VitrinasPastelerias vitrinas={d.vitrinas} />
-        </Seccion>
-      )}
-
-      {/* Carrusel de pastelerías: se mueve solo y se detiene con el mouse o el teclado */}
-      {tiendas.datos?.length > 0 && (
-        <Seccion aria-labelledby="t-carrusel">
-          <div className="titulo"><h2 id="t-carrusel">Conoce a las pastelerías</h2></div>
-          <CarruselPastelerias pastelerias={tiendas.datos} />
         </Seccion>
       )}
 

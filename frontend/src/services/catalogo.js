@@ -17,6 +17,10 @@ export const detalleProducto = (id) => api(`/catalogo/productos/${encodeURICompo
 // Detalle por la dirección legible: /p/dona-rosa/galletas-de-avena
 export const productoPorDireccion = (pasteleria, producto) =>
   api(`/pastelerias/${encodeURIComponent(pasteleria)}/productos/${encodeURIComponent(producto)}`, { sinToken: true });
+// Página de producto: otros de la misma pastelería y productos parecidos (por páginas, para "Ver más")
+export const masDeLaPasteleria = (id) => api(`/catalogo/productos/${encodeURIComponent(id)}/de-la-pasteleria`, { sinToken: true });
+export const productosSimilares = (id, pagina = 0, tamano = 4) =>
+  api(`/catalogo/productos/${encodeURIComponent(id)}/similares?pagina=${pagina}&tamano=${tamano}`, { sinToken: true });
 export const packsCerca = (punto) => api('/catalogo/packs' + consulta(punto), { sinToken: true });
 export const pastelerias = (punto) => api('/pastelerias' + consulta(punto), { sinToken: true });
 export const perfilPasteleria = (slug) => api(`/pastelerias/${encodeURIComponent(slug)}`, { sinToken: true });

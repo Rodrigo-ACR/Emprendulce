@@ -14,6 +14,9 @@ import Estado from '../../components/Estado/Estado.jsx';
 import { useDatos } from '../../hooks/useDatos.js';
 import { productoPorDireccion } from '../../services/catalogo.js';
 import { pesos } from '../../utils/formato.js';
+import ResenasProducto from '../../components/ResenasProducto/ResenasProducto.jsx';
+import MasDeLaPasteleria from './MasDeLaPasteleria.jsx';
+import ProductosSimilares from './ProductosSimilares.jsx';
 
 const Marco = styled.div`
   display: grid;
@@ -52,6 +55,14 @@ const Tamanos = styled.div`
   b { display: block; font-family: var(--fuente-botones); font-size: var(--tam-m); }
 `;
 
+// Secciones de abajo (opiniones, más de la pastelería y similares), con el mismo estilo de títulos de la portada
+const Seccion = styled.section`
+  margin-top: var(--esp-7);
+  .titulo { display: flex; justify-content: space-between; align-items: end; margin-bottom: var(--esp-4); gap: var(--esp-3); }
+  h2 { font-size: var(--tam-xl); }
+  .ver { color: var(--color-primario); font-weight: 600; white-space: nowrap; }
+`;
+
 export default function Producto() {
   // La dirección trae el nombre corto de la pastelería y del producto: /p/dona-rosa/galletas-de-avena
   const { slug, producto } = useParams();
@@ -79,6 +90,7 @@ export default function Producto() {
     setAviso('ok');
   };
   return (
+    <>
     <Marco>
       <Foto>{p.foto ? <Imagen src={p.foto} alt={p.nombre} /> : <Icono carpeta="svg-categorias" nombre={p.categoria.icono} tam={240} />}</Foto>
       <Info>
@@ -140,5 +152,16 @@ export default function Producto() {
         </Modal>
       </Info>
     </Marco>
+
+    {/* Opiniones de este producto */}
+    <Seccion aria-labelledby="t-opiniones">
+      <div className="titulo"><h2 id="t-opiniones">Opiniones</h2></div>
+      <ResenasProducto r={p.resenas} />
+    </Seccion>
+
+    {/* Carrusel con más de la misma pastelería, y abajo los parecidos de otras pastelerías */}
+    <MasDeLaPasteleria key={`mas-${p.id}`} p={p} Seccion={Seccion} />
+    <ProductosSimilares p={p} Seccion={Seccion} />
+    </>
   );
 }

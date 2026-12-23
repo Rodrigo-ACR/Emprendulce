@@ -31,6 +31,7 @@ public class SeguridadConfig {
         "/api/catalogo/alergenos",
         "/api/catalogo/productos",
         "/api/catalogo/productos/*",
+        "/api/catalogo/productos/*/*",      // más de la pastelería y productos similares
         "/api/catalogo/packs",
         "/api/pastelerias",
         "/api/pastelerias/*",
