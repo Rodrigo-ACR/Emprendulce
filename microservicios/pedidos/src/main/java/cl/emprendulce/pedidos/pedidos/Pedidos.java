@@ -114,7 +114,8 @@ public class Pedidos {
     /** Usa una dirección guardada (si es de la clienta) o guarda la nueva. */
     private UUID resolverDireccion(Persona p, NuevoPedido f) {
         if (f.direccionId() != null) {
-            Integer n = db.queryForObject("select count(*) from emprendulce.direcciones where id = :id and usuario_id = :u",
+            // Tiene que ser suya y no estar borrada (en "Mis datos" borrar una dirección la esconde)
+            Integer n = db.queryForObject("select count(*) from emprendulce.direcciones where id = :id and usuario_id = :u and eliminado_en is null",
                     new MapSqlParameterSource("id", f.direccionId()).addValue("u", p.id()), Integer.class);
             if (n == null || n == 0) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Esa dirección no es tuya.");
             return f.direccionId();
@@ -148,11 +149,11 @@ public class Pedidos {
         }
     }
 
-    /** Las direcciones guardadas de la clienta (para elegir en el pago). */
+    /** Las direcciones guardadas de la clienta (para elegir en el pago), sin las borradas y la principal primero. */
     public List<Map<String, Object>> misDirecciones(Persona p) {
         return db.queryForList("""
                 select id, alias, calle, numero, depto, comuna from emprendulce.direcciones
-                where usuario_id = :u order by principal desc, creado_en desc limit 10""", Map.of("u", p.id()));
+                where usuario_id = :u and eliminado_en is null order by principal desc, creado_en desc limit 10""", Map.of("u", p.id()));
     }
 
     /** Mis pedidos (los últimos 30), sin los que nunca se pagaron. */

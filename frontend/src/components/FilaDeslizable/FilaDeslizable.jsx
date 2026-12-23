@@ -25,6 +25,8 @@ const Marco = styled.div`
   }
   .pista::-webkit-scrollbar { display: none; }
   .pista > * { scroll-snap-align: start; flex: 0 0 var(--fila-ancho, 300px); }
+  /* Con varias filas: cada columna lleva las tarjetas una encima de otra */
+  .pista > .columna { display: grid; gap: var(--fila-espacio, var(--esp-4)); align-content: start; }
   .pista:focus-visible { outline: 3px solid var(--color-primario); outline-offset: 4px; border-radius: var(--radio-l); }
   @media (prefers-reduced-motion: no-preference) { .pista { scroll-behavior: smooth; } }
 
@@ -69,12 +71,20 @@ const Marco = styled.div`
  * - etiqueta: nombre de la fila para lectores de pantalla (por ejemplo "Pastelerías y sus productos").
  * - ancho / anchoCelular: ancho de cada tarjeta (CSS), por ejemplo "min(820px, 78%)" y "88%".
  * - espacio: separación entre tarjetas (CSS).
+ * - filas: cuántas tarjetas van una encima de otra en cada columna (1 si no se dice). Con 2 es un "carrusel doble".
+ * - bordes: hasta dónde se estira la fila: 'ambos' (borde a borde, lo normal), 'derecha' (solo hacia la derecha,
+ *   cuando a la izquierda hay otra cosa al lado) o 'ninguno'.
  * - children: las tarjetas.
  */
-export default function FilaDeslizable({ etiqueta, ancho, anchoCelular, espacio, children }) {
+export default function FilaDeslizable({ etiqueta, ancho, anchoCelular, espacio, filas = 1, bordes: estirar = 'ambos', children }) {
   const marco = useRef(null);
   const pista = useRef(null);
-  const items = Children.toArray(children);
+  // Esta parte agrupa las tarjetas en columnas cuando hay más de una fila (de a 2 si filas = 2)
+  const tarjetas = Children.toArray(children);
+  const items = filas > 1
+    ? Array.from({ length: Math.ceil(tarjetas.length / filas) }, (_, i) => (
+        <div className="columna" key={`col-${i}`}>{tarjetas.slice(i * filas, i * filas + filas)}</div>))
+    : tarjetas;
   const [actual, setActual] = useState(0);
   const [puntas, setPuntas] = useState({ inicio: true, fin: false });
   const [cabe, setCabe] = useState(false);   // true si todas las tarjetas caben sin deslizar
@@ -87,8 +97,11 @@ export default function FilaDeslizable({ etiqueta, ancho, anchoCelular, espacio,
     if (!el) return;
     const caja = el.getBoundingClientRect();
     const pantalla = document.documentElement.clientWidth;   // sin la barra vertical del navegador
-    setBordes({ izq: Math.max(0, Math.round(caja.left)), der: Math.max(0, Math.round(pantalla - caja.right)) });
-  }, []);
+    setBordes({
+      izq: estirar === 'ambos' ? Math.max(0, Math.round(caja.left)) : 0,
+      der: estirar === 'ninguno' ? 0 : Math.max(0, Math.round(pantalla - caja.right)),
+    });
+  }, [estirar]);
   useLayoutEffect(() => {
     medir();
     const observador = new ResizeObserver(medir);

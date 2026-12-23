@@ -33,6 +33,10 @@ public class Usuario {
     @Column(length = 15)
     private String telefono;
 
+    /** RUT de la cuenta (opcional), siempre como 12345678-9. Lo valida "Mis datos" y la base. */
+    @Column(length = 12)
+    private String rut;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb", nullable = false)
     private Map<String, Object> avatar = Map.of("avatar", "usuario-11", "colores", Map.of());
@@ -93,4 +97,9 @@ public class Usuario {
     public boolean isAceptaOfertas() { return aceptaOfertas; }
     public void setAceptaOfertas(boolean acepta) { this.aceptaOfertas = acepta; }
     public OffsetDateTime getEliminadoEn() { return eliminadoEn; }
+
+    // ----- Para "Mis datos" -----
+    public String getRut() { return rut; }
+    public void setRut(String rut) { this.rut = rut; }
+    public java.time.OffsetDateTime getCreadoEn() { return creadoEn; }
 }

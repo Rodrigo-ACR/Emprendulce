@@ -3,6 +3,7 @@ import styled from 'styled-components';
 import Icono from '../../components/Icono/Icono.jsx';
 import BannerPortada from '../../components/BannerPortada/BannerPortada.jsx';
 import VitrinasPastelerias from '../../components/VitrinasPastelerias/VitrinasPastelerias.jsx';
+import FilaDeslizable from '../../components/FilaDeslizable/FilaDeslizable.jsx';
 import Boton from '../../components/Boton/Boton.jsx';
 import Grilla from '../../components/Grilla/Grilla.jsx';
 import TarjetaProducto from '../../components/TarjetaProducto/TarjetaProducto.jsx';
@@ -147,7 +148,12 @@ export default function Inicio() {
         </div>
         {ubicando && <p role="status" style={{ marginTop: 0, color: 'var(--color-texto-suave)' }}>{ubicando}</p>}
         <Mapa puntos={puntosMapa} yo={cerca?.yo} alto={380} alNavegar={navegar} titulo="Mapa de pastelerías" />
-        <Grilla $min={280} style={{ marginTop: 'var(--esp-4)' }}>{listaMapa.map((p) => <TarjetaPasteleria key={p.slug} p={p} />)}</Grilla>
+        {/* Pastelerías del mapa en un carrusel doble: dos filas, tres columnas a la vista en PC y una en celular */}
+        <div style={{ marginTop: 'var(--esp-4)' }}>
+          <FilaDeslizable etiqueta="Pastelerías del mapa" filas={2} ancho="calc((100% - 2 * var(--esp-4)) / 3)" anchoCelular="88%">
+            {listaMapa.map((p) => <TarjetaPasteleria key={p.slug} p={p} />)}
+          </FilaDeslizable>
+        </div>
       </Seccion>
     </>
   );

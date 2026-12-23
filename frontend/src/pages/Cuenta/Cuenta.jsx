@@ -10,6 +10,7 @@ import { useSesion } from '../../hooks/useSesion.jsx';
 import { miCuenta } from '../../services/bff.js';
 import { api } from '../../services/api.js';
 import { pesos } from '../../utils/formato.js';
+import MisDatos from './MisDatos.jsx';
 
 const Marco = styled.div`
   max-width: 860px;
@@ -66,8 +67,12 @@ export default function Cuenta() {
       <h1>Hola, {usuario.nombre.split(' ')[0]}</h1>
       <div className="pestanas" role="tablist">
         <button role="tab" aria-selected={pestana === 'pedidos'} onClick={() => setPestana('pedidos')}>Mis pedidos</button>
+        <button role="tab" aria-selected={pestana === 'datos'} onClick={() => setPestana('datos')}>Mis datos</button>
         <button role="tab" aria-selected={pestana === 'seguridad'} onClick={() => setPestana('seguridad')}>Seguridad</button>
       </div>
+
+      {/* Mis datos: nombre, RUT, celular, correo y direcciones guardadas */}
+      {pestana === 'datos' && <div role="tabpanel"><MisDatos /></div>}
 
       {pestana === 'pedidos' && (
         <div className="caja" role="tabpanel">

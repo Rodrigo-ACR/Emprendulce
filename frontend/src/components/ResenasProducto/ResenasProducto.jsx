@@ -1,17 +1,20 @@
 import styled from 'styled-components';
 import Estrellas from '../Estrellas/Estrellas.jsx';
 import ReportarResena from '../ReportarResena/ReportarResena.jsx';
+import FilaDeslizable from '../FilaDeslizable/FilaDeslizable.jsx';
 
 /*
  * Comentarios de un producto en su página.
  * - A la izquierda: el promedio grande, las estrellas y cuántas opiniones tiene.
- * - A la derecha: las últimas opiniones en tarjetas, con la inicial de quien la escribió.
+ * - A la derecha: las últimas opiniones en un carrusel de una fila, con la inicial de quien la escribió.
  */
 const Caja = styled.div`
   display: grid;
   grid-template-columns: 220px 1fr;
   gap: var(--esp-5);
   align-items: start;
+  min-width: 0;
+  > * { min-width: 0; }   /* deja que el carrusel se achique dentro de su columna */
 
   .resumen {
     background: var(--color-blanco);
@@ -26,7 +29,6 @@ const Caja = styled.div`
   .nota { font-family: var(--fuente-titulos); font-size: 52px; line-height: 1; }
   .cuantas { color: var(--color-texto-suave); font-size: var(--tam-s); margin: 0; }
 
-  .lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--esp-3); }
   .opinion {
     background: var(--color-blanco);
     border: 1px solid var(--color-borde);
@@ -35,6 +37,7 @@ const Caja = styled.div`
     display: grid;
     gap: var(--esp-2);
     align-content: start;
+    height: 100%;
   }
   .quien { display: flex; align-items: center; gap: var(--esp-2); }
   .inicial {
@@ -69,7 +72,7 @@ export default function ResenasProducto({ r }) {
         <p className="cuantas">{r.total === 1 ? '1 opinión' : `${r.total} opiniones`}</p>
       </div>
       {/* Las últimas opiniones. React escapa el texto: una reseña con <script> se ve como texto */}
-      <div className="lista">
+      <FilaDeslizable etiqueta="Opiniones del producto" ancho="290px" anchoCelular="82%" espacio="var(--esp-3)" bordes="derecha">
         {r.ultimas.map((o, i) => (
           <article className="opinion" key={o.id || i}>
             <div className="quien">
@@ -81,7 +84,7 @@ export default function ResenasProducto({ r }) {
             <div className="pie"><ReportarResena id={o.id} /></div>
           </article>
         ))}
-      </div>
+      </FilaDeslizable>
     </Caja>
   );
 }

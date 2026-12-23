@@ -54,6 +54,7 @@ REVOKE ALL ON FUNCTION tg_auditar(), tg_recalcular_estrellas() FROM PUBLIC;
 
 -- ---------- 4. Usuarios: cuentas y dispositivos de confianza ----------
 GRANT SELECT, INSERT, UPDATE ON usuarios TO ed_usuarios;
+GRANT SELECT, INSERT, UPDATE ON direcciones TO ed_usuarios;   -- "Mis datos": sus direcciones (borrar = esconder)
 GRANT SELECT, INSERT, UPDATE, DELETE ON sesiones_dispositivo, codigos_respaldo TO ed_usuarios;
 GRANT USAGE ON SEQUENCE codigos_respaldo_id_seq TO ed_usuarios;
 
