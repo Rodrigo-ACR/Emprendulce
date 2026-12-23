@@ -101,7 +101,7 @@ function TarjetaVitrina({ v }) {
           {v.foto ? <Imagen className="real" src={v.foto} alt="" /> : <Icono nombre="tienda" tam={34} />}
         </Link>
         <div className="datos">
-          {v.delMomento && <span className="insignia"><Icono nombre="medalla-oro" tam={14} />Pastelería del momento</span>}
+          {v.delMomento && <span className="insignia"><Icono nombre="trofeo" tam={14} />Pastelería del momento</span>}
           <h3><Link to={enlace}>{v.nombre}</Link>{v.verificada && <Verificado />}</h3>
           <Estrellas promedio={v.promedio} total={v.totalResenas} id={`v-${v.slug}`} />
           <div className="direccion" title={textoDireccion(v)}>

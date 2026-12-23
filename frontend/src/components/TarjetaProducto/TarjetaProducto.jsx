@@ -10,6 +10,7 @@ import { enlaceProducto } from '../../utils/enlaces.js';
 
 // Tarjeta de un producto en la portada, el buscador y el perfil.
 const Tarjeta = styled(Link)`
+  container-type: inline-size;   /* así la tarjeta se acomoda según SU ancho (angosta en la grilla de 2 del celular) */
   display: flex;
   flex-direction: column;
   background: var(--color-blanco);
@@ -36,6 +37,16 @@ const Cuerpo = styled.div`
   .pie { display: flex; justify-content: space-between; align-items: end; margin-top: 4px; }
   .precio { font-family: var(--fuente-botones); font-weight: 700; font-size: var(--tam-l); }
   .desde { font-size: var(--tam-xs); color: var(--color-texto-suave); display: block; }
+
+  /* Tarjeta angosta (2 por fila en celular): letras un poco más chicas y el precio debajo de las estrellas */
+  @container (max-width: 200px) {
+    > div:last-child { padding: var(--esp-2) var(--esp-3) var(--esp-3); }   /* el cuerpo de la tarjeta */
+    h3 { font-size: var(--tam-s); line-height: 1.25; }
+    .pa { font-size: var(--tam-xs); }
+    .pie { flex-direction: column; align-items: flex-start; gap: 2px; }
+    .pie > div { text-align: left !important; }
+    .precio { font-size: var(--tam-m); }
+  }
 `;
 
 export default function TarjetaProducto({ p }) {

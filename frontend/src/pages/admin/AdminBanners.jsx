@@ -101,7 +101,7 @@ export default function AdminBanners() {
         {lista.map((b, i) => (
           <li key={b.id} className={`fila${b.activo ? '' : ' apagado'}`}>
             <div className="mini" aria-hidden="true">
-              {b.foto ? <img src={b.foto} alt="" /> : <Icono nombre={b.tipo === 'momento' ? 'medalla-oro' : 'foto'} tam={24} />}
+              {b.foto ? <img src={b.foto} alt="" /> : <Icono nombre={b.tipo === 'momento' ? 'trofeo' : 'foto'} tam={24} />}
             </div>
             <div className="nombre">
               <strong>{b.tipo === 'propio' ? b.titulo : NOMBRES[b.tipo]}</strong>

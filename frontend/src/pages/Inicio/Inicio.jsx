@@ -138,7 +138,7 @@ export default function Inicio() {
         <div className="titulo"><h2 id="t-dest">Los favoritos del barrio</h2><Link className="ver" to="/buscar?orden=estrellas">Ver más</Link></div>
         {destacados.cargando && <Cargando texto="Buscando lo más rico..." />}
         {destacados.error && <Estado texto="No pudimos cargar los productos." alReintentar={destacados.recargar} />}
-        {destacados.datos && <Grilla>{destacados.datos.productos.map((p) => <TarjetaProducto key={p.id} p={p} />)}</Grilla>}
+        {destacados.datos && <Grilla $dosEnCelular>{destacados.datos.productos.map((p) => <TarjetaProducto key={p.id} p={p} />)}</Grilla>}
       </Seccion>
 
       {/* Mapa de pastelerías (OpenStreetMap). La ubicación se pide solo si la persona aprieta el botón */}

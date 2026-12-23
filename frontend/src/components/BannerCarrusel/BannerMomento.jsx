@@ -88,7 +88,7 @@ export default function BannerMomento({ v, activo = true }) {
     <Caja className={v.foto ? 'con-foto' : ''}>
       {v.foto && <div className="fondo"><Imagen src={v.foto} alt="" /></div>}
       <div className="texto">
-        <span className="insignia"><Icono nombre="medalla-oro" tam={16} />Pastelería del momento</span>
+        <span className="insignia"><Icono nombre="trofeo" tam={16} />Pastelería del momento</span>
         <h2>{v.nombre}</h2>
         <Estrellas promedio={v.promedio} total={v.totalResenas} id="banner-momento" />
         {lugar && <span className="direccion"><Icono nombre="ubicacion" tam={18} />{lugar}</span>}

@@ -41,7 +41,7 @@ export default function ProductosSimilares({ p, Seccion }) {
   return (
     <Seccion aria-labelledby="t-similares">
       <div className="titulo"><h2 id="t-similares">Productos similares</h2></div>
-      <Grilla $min={230}>{lista.map((x) => <TarjetaProducto key={x.id} p={x} />)}</Grilla>
+      <Grilla $min={230} $dosEnCelular>{lista.map((x) => <TarjetaProducto key={x.id} p={x} />)}</Grilla>
       {error && <p role="status" style={{ color: 'var(--color-error)' }}>No pudimos cargar más productos.</p>}
       {(hayMas || error) && (
         <div style={{ display: 'flex', justifyContent: 'center', marginTop: 'var(--esp-4)' }}>

@@ -10,6 +10,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -20,6 +22,8 @@ import org.springframework.stereotype.Repository;
  */
 @Repository
 public class CatalogoRepositorio {
+
+    private static final Logger log = LoggerFactory.getLogger(CatalogoRepositorio.class);
 
     private final NamedParameterJdbcTemplate db;
 
@@ -105,12 +109,20 @@ public class CatalogoRepositorio {
                 resenasDe(id), fotosDe(id, (String) f[2])));
     }
 
-    /** Todas las fotos del producto para la galería: la principal primero y después las de más, en su orden. */
+    /**
+     * Todas las fotos del producto para la galería: la principal primero y después las de más, en su orden.
+     * Si las fotos de más no se pueden leer (por ejemplo, si falta correr el archivo 21 en la base), se muestra
+     * solo la principal y se avisa en el log: la página del producto nunca se cae por la galería.
+     */
     private List<String> fotosDe(UUID id, String principal) {
         List<String> todas = new ArrayList<>();
         if (principal != null && !principal.isBlank()) todas.add(principal);
-        todas.addAll(db.queryForList("select foto from emprendulce.producto_fotos where producto_id = :id order by orden",
-                new MapSqlParameterSource("id", id), String.class));
+        try {
+            todas.addAll(db.queryForList("select foto from emprendulce.producto_fotos where producto_id = :id order by orden",
+                    new MapSqlParameterSource("id", id), String.class));
+        } catch (org.springframework.dao.DataAccessException e) {
+            log.warn("No se pudieron leer las fotos de más del producto {} (¿falta el archivo 21 en la base?): {}", id, e.getMostSpecificCause().getMessage());
+        }
         return todas;
     }
 
