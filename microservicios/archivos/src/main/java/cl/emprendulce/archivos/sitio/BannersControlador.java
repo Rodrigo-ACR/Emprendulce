@@ -23,9 +23,11 @@ import org.springframework.web.multipart.MultipartFile;
 public class BannersControlador {
 
     private final Banners banners;
+    private final cl.emprendulce.archivos.comun.Almacen almacen;   // entrega la imagen (disco o Supabase)
 
-    public BannersControlador(Banners banners) {
+    public BannersControlador(Banners banners, cl.emprendulce.archivos.comun.Almacen almacen) {
         this.banners = banners;
+        this.almacen = almacen;
     }
 
     /** Los banners activos, en orden (para la portada). */
@@ -37,12 +39,8 @@ public class BannersControlador {
     /** La imagen de un banner propio (nombre al azar que no cambia: el navegador la guarda por un año). */
     @GetMapping("/sitio/banners/{nombre}")
     public ResponseEntity<Resource> imagen(@PathVariable String nombre) {
-        Path archivo = banners.buscar(nombre);
-        if (archivo == null) return ResponseEntity.notFound().build();
-        return ResponseEntity.ok().contentType(MediaType.parseMediaType("image/webp"))
-                .cacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable())
-                .header("X-Content-Type-Options", "nosniff").header("Content-Security-Policy", "default-src 'none'")
-                .body(new FileSystemResource(archivo));
+        String clave = banners.clave(nombre);
+        return clave == null ? ResponseEntity.notFound().build() : almacen.entregarPublica(clave);
     }
 
     /** Todos los banners, activos o no (admin). */

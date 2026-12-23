@@ -22,9 +22,11 @@ import org.springframework.web.multipart.MultipartFile;
 public class FotosControlador {
 
     private final Fotos fotos;
+    private final cl.emprendulce.archivos.comun.Almacen almacen;   // entrega los archivos (disco o Supabase)
 
-    public FotosControlador(Fotos fotos) {
+    public FotosControlador(Fotos fotos, cl.emprendulce.archivos.comun.Almacen almacen) {
         this.fotos = fotos;
+        this.almacen = almacen;
     }
 
     // ---------- Ver fotos (público) ----------
@@ -36,14 +38,8 @@ public class FotosControlador {
      */
     @GetMapping("/{tipo:productos|pastelerias}/{pasteleria}/{nombre}")
     public ResponseEntity<Resource> ver(@PathVariable String tipo, @PathVariable UUID pasteleria, @PathVariable String nombre) {
-        Path archivo = fotos.buscar(tipo, pasteleria, nombre);
-        if (archivo == null) return ResponseEntity.notFound().build();
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType("image/webp"))
-                .cacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable())
-                .header("X-Content-Type-Options", "nosniff")
-                .header("Content-Security-Policy", "default-src 'none'")
-                .body(new FileSystemResource(archivo));
+        String clave = fotos.clave(tipo, pasteleria, nombre);
+        return clave == null ? ResponseEntity.notFound().build() : almacen.entregarPublica(clave);
     }
 
     // ---------- Panel de la pastelería (con sesión) ----------
@@ -128,16 +124,8 @@ public class FotosControlador {
     @GetMapping("/admin/postulaciones/{usuario}/{nombre}")
     public ResponseEntity<Resource> verPrivado(@RequestAttribute(Persona.ATRIBUTO) Persona p, @PathVariable UUID usuario,
                                                @PathVariable String nombre) {
-        Path archivo = "admin".equals(p.rol()) ? fotos.buscarPrivado(usuario, nombre) : null;
-        if (archivo == null) return ResponseEntity.notFound().build();
-        boolean pdf = nombre.endsWith(".pdf");
-        return ResponseEntity.ok()
-                .contentType(pdf ? MediaType.APPLICATION_PDF : MediaType.parseMediaType("image/webp"))
-                .cacheControl(CacheControl.noStore())
-                .header("X-Content-Type-Options", "nosniff")
-                .header("Content-Security-Policy", "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'")
-                .header("Content-Disposition", "inline; filename=\"" + nombre + "\"")
-                .body(new FileSystemResource(archivo));
+        String clave = "admin".equals(p.rol()) ? fotos.clavePrivada(usuario, nombre) : null;
+        return clave == null ? ResponseEntity.notFound().build() : almacen.entregarPrivada(clave);
     }
 
     /** Lee el archivo subido, cortando antes si pesa más de 2 MB (para no cargar archivos enormes en memoria). */

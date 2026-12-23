@@ -1,5 +1,6 @@
 package cl.emprendulce.archivos.fotos;
 
+import cl.emprendulce.archivos.comun.Almacen;
 import cl.emprendulce.archivos.comun.ErrorNegocio;
 import cl.emprendulce.archivos.comun.Persona;
 import java.io.IOException;
@@ -19,9 +20,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Guarda y borra las fotos en la carpeta de archivos, y anota su dirección en la base.
+ * Guarda y borra las fotos (en el disco o en Supabase, según Almacen), y anota su dirección en la base.
  *
- * Cómo quedan en la carpeta:
+ * Cómo quedan guardadas:
  *   productos/<id de la pastelería>/<nombre al azar>.webp
  *   pastelerias/<id de la pastelería>/<nombre al azar>.webp
  * El nombre siempre lo pone el servidor (un UUID al azar): nunca se usa el nombre que trae el archivo,
@@ -46,11 +47,11 @@ public class Fotos {
     private static final Map<String, String> COLUMNA = Map.of("chef", "foto_chef", "local", "foto_local");
 
     private final NamedParameterJdbcTemplate db;
-    private final Path carpeta;
+    private final Almacen almacen;
 
-    public Fotos(NamedParameterJdbcTemplate db, @Value("${emprendulce.carpeta}") String carpeta) {
+    public Fotos(NamedParameterJdbcTemplate db, Almacen almacen) {
         this.db = db;
-        this.carpeta = Paths.get(carpeta).toAbsolutePath().normalize();
+        this.almacen = almacen;
     }
 
     /**
@@ -257,13 +258,9 @@ public class Fotos {
         if (!List.of("producto", "local", "resolucion").contains(tipo)) {
             throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Ese tipo de archivo no corresponde.");
         }
-        Path dir = carpeta.resolve("postulaciones").resolve(p.id().toString());
-        try (var archivos = Files.exists(dir) ? Files.list(dir) : java.util.stream.Stream.<Path>empty()) {
-            if (archivos.count() >= MAXIMO_POSTULACION) {
-                throw new ErrorNegocio(HttpStatus.TOO_MANY_REQUESTS, "Subiste demasiados archivos. Envía tu postulación con los que tienes.");
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
+        // Máximo de archivos por persona (para que nadie llene el espacio)
+        if (almacen.contar("postulaciones/" + p.id()) >= MAXIMO_POSTULACION) {
+            throw new ErrorNegocio(HttpStatus.TOO_MANY_REQUESTS, "Subiste demasiados archivos. Envía tu postulación con los que tienes.");
         }
         // Un PDF solo vale para la resolución sanitaria; todo lo demás debe ser una foto .webp
         if (Pdf.esPdf(datos)) {
@@ -274,29 +271,17 @@ public class Fotos {
         return guardar("postulaciones", p.id(), Webp.revisarYLimpiar(datos).bytes(), ".webp");
     }
 
-    /** Busca un archivo privado de postulación para el admin. Devuelve null si no existe o el nombre es raro. */
-    public Path buscarPrivado(UUID usuarioId, String nombre) {
-        if (!NOMBRE_PRIVADO.matcher(nombre).matches()) return null;
-        Path archivo = carpeta.resolve("postulaciones").resolve(usuarioId.toString()).resolve(nombre).normalize();
-        if (!archivo.startsWith(carpeta) || !Files.isRegularFile(archivo)) return null;
-        return archivo;
+    /** Clave de un archivo privado de postulación para el admin. Devuelve null si el nombre es raro. */
+    public String clavePrivada(UUID usuarioId, String nombre) {
+        return NOMBRE_PRIVADO.matcher(nombre).matches() ? "postulaciones/" + usuarioId + "/" + nombre : null;
     }
 
-    /**
-     * Busca el archivo de una foto para entregarlo.
-     * Devuelve null si el nombre no tiene la forma esperada o si no existe (la ruta responde 404).
-     */
-    public Path buscar(String tipo, UUID pasteleriaId, String nombre) {
-        if (!NOMBRE.matcher(nombre).matches()) return null;
-        Path archivo = carpeta.resolve(tipo).resolve(pasteleriaId.toString()).resolve(nombre).normalize();
-        if (!archivo.startsWith(carpeta) || !Files.isRegularFile(archivo)) return null;
-        return archivo;
+    /** Clave de una foto pública. Devuelve null si el nombre no tiene la forma esperada (la ruta responde 404). */
+    public String clave(String tipo, UUID pasteleriaId, String nombre) {
+        return NOMBRE.matcher(nombre).matches() ? tipo + "/" + pasteleriaId + "/" + nombre : null;
     }
 
-    /**
-     * Esta parte escribe la foto con un nombre al azar.
-     * Primero la escribe con otro nombre y después la renombra: así nunca queda una foto a medio escribir.
-     */
+    /** Esta parte guarda la foto con un nombre al azar (Almacen decide si va al disco o a Supabase). */
     private String guardar(String tipo, UUID pasteleriaId, byte[] bytes) {
         return guardar(tipo, pasteleriaId, bytes, ".webp");
     }
@@ -304,32 +289,20 @@ public class Fotos {
     /** Igual que el anterior, con la extensión indicada (.webp o .pdf). El nombre siempre es al azar. */
     private String guardar(String tipo, UUID pasteleriaId, byte[] bytes, String extension) {
         String nombre = UUID.randomUUID() + extension;
-        try {
-            Path dir = Files.createDirectories(carpeta.resolve(tipo).resolve(pasteleriaId.toString()));
-            Path temporal = dir.resolve(nombre + ".tmp");
-            Files.write(temporal, bytes, StandardOpenOption.CREATE_NEW);
-            Files.move(temporal, dir.resolve(nombre), StandardCopyOption.ATOMIC_MOVE);
-        } catch (IOException e) {
-            throw new UncheckedIOException("No se pudo guardar la foto", e);
-        }
+        almacen.guardar(tipo + "/" + pasteleriaId + "/" + nombre, bytes, extension.equals(".pdf") ? "application/pdf" : "image/webp");
         return PREFIJO + tipo + "/" + pasteleriaId + "/" + nombre;
     }
 
     /**
      * Esta parte borra el archivo de una foto anterior.
-     * Solo borra si la dirección es una de las que hace este servicio (nunca otra cosa de la carpeta).
+     * Solo borra si la dirección es una de las que hace este servicio (nunca otra cosa).
      * Si falla, la foto vieja queda huérfana pero no rompe nada: se anota en el log.
      */
     private void borrarArchivo(String direccion) {
         if (direccion == null || direccion.isEmpty()) return;
         Matcher m = DIRECCION.matcher(direccion);
         if (!m.matches()) return;
-        try {
-            Path archivo = carpeta.resolve(m.group(1)).resolve(m.group(2)).resolve(m.group(3)).normalize();
-            if (archivo.startsWith(carpeta)) Files.deleteIfExists(archivo);
-        } catch (IOException e) {
-            log.warn("No se pudo borrar la foto anterior {}: {}", direccion, e.getMessage());
-        }
+        almacen.borrar(m.group(1) + "/" + m.group(2) + "/" + m.group(3));   // si falla, Almacen lo anota en el log
     }
 
     private static String columna(String tipo) {

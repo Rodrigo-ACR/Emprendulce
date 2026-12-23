@@ -32,7 +32,7 @@ localhost {
 		# - conexiones al BFF y a Firebase Auth
 		# - imágenes propias y los mapas de OpenStreetMap
 		# - formularios: propios y el de pago de Webpay
-		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; frame-src https://*.firebaseapp.com; form-action 'self' https://webpay3gint.transbank.cl https://webpay3g.transbank.cl; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob: https://*.supabase.co https://tile.openstreetmap.org https://*.tile.openstreetmap.org; connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; frame-src https://*.firebaseapp.com; form-action 'self' https://webpay3gint.transbank.cl https://webpay3g.transbank.cl; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
 		# HSTS ("solo HTTPS por un año") va SOLO en producción con el dominio real.
 		# En localhost no se activa: haría que el navegador fuerce HTTPS en todos tus proyectos locales.
 		# Strict-Transport-Security "max-age=31536000; includeSubDomains"

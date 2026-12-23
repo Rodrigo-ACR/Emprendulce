@@ -1,5 +1,6 @@
 package cl.emprendulce.archivos.sitio;
 
+import cl.emprendulce.archivos.comun.Almacen;
 import cl.emprendulce.archivos.comun.ErrorNegocio;
 import cl.emprendulce.archivos.comun.Persona;
 import cl.emprendulce.archivos.fotos.Webp;
@@ -36,12 +37,14 @@ public class Portada {
     static final int ANCHO_MINIMO = 1000;
     static final int ALTO_MINIMO = 400;
 
-    private final Path carpeta;
+    private final Path carpeta;      // aquí quedan el puntero "actual" y ajuste.json (siempre en el disco)
     private final JsonMapper json;
+    private final Almacen almacen;   // la imagen misma (disco o Supabase)
 
-    public Portada(@Value("${emprendulce.carpeta}") String carpeta, JsonMapper json) {
+    public Portada(@Value("${emprendulce.carpeta}") String carpeta, JsonMapper json, Almacen almacen) {
         this.carpeta = Paths.get(carpeta).toAbsolutePath().normalize().resolve("sitio").resolve("portada");
         this.json = json;
+        this.almacen = almacen;
     }
 
     /** Cómo está acomodada la imagen ahora. Si no hay ajuste guardado o está dañado, va centrada. */
@@ -104,9 +107,9 @@ public class Portada {
         // 3. Guarda la nueva y después cambia el puntero: nunca queda apuntando a algo a medio escribir
         String antes = leerActual();
         String nombre = UUID.randomUUID() + ".webp";
+        almacen.guardar("sitio/portada/" + nombre, limpia.bytes(), "image/webp");
         try {
             Files.createDirectories(carpeta);
-            escribirSeguro(carpeta.resolve(nombre), limpia.bytes());
             escribirSeguro(carpeta.resolve("actual"), nombre.getBytes(StandardCharsets.UTF_8));
             // Imagen nueva = parte centrada (el ajuste de la anterior no le sirve)
             Files.deleteIfExists(carpeta.resolve("ajuste.json"));
@@ -131,12 +134,9 @@ public class Portada {
         borrar(antes);
     }
 
-    /** Busca el archivo para entregarlo. Devuelve null si el nombre es raro o no existe (responde 404). */
-    public Path buscar(String nombre) {
-        if (!NOMBRE.matcher(nombre).matches()) return null;
-        Path archivo = carpeta.resolve(nombre).normalize();
-        if (!archivo.startsWith(carpeta) || !Files.isRegularFile(archivo)) return null;
-        return archivo;
+    /** Clave de la imagen para entregarla. Devuelve null si el nombre es raro (responde 404). */
+    public String clave(String nombre) {
+        return NOMBRE.matcher(nombre).matches() ? "sitio/portada/" + nombre : null;
     }
 
     /** Esta parte lee el puntero "actual" y revisa que el nombre tenga la forma esperada y exista. */
@@ -145,7 +145,7 @@ public class Portada {
             Path puntero = carpeta.resolve("actual");
             if (!Files.isRegularFile(puntero)) return null;
             String nombre = Files.readString(puntero, StandardCharsets.UTF_8).trim();
-            return buscar(nombre) == null ? null : nombre;
+            return clave(nombre) == null ? null : nombre;
         } catch (IOException e) {
             log.warn("No se pudo leer la imagen del banner: {}", e.getMessage());
             return null;
@@ -161,13 +161,8 @@ public class Portada {
 
     /** Borra una imagen anterior. Si falla, queda huérfana pero no rompe nada: se anota en el log. */
     private void borrar(String nombre) {
-        if (nombre == null) return;
-        try {
-            Path archivo = buscar(nombre);
-            if (archivo != null) Files.deleteIfExists(archivo);
-        } catch (IOException e) {
-            log.warn("No se pudo borrar la imagen anterior del banner {}: {}", nombre, e.getMessage());
-        }
+        if (nombre == null || clave(nombre) == null) return;
+        almacen.borrar(clave(nombre));   // si falla, Almacen lo anota en el log
     }
 
     /** Solo el admin puede cambiar el banner; para cualquier otra persona, la ruta "no existe". */

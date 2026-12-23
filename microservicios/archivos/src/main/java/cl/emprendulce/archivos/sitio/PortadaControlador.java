@@ -23,9 +23,11 @@ import org.springframework.web.multipart.MultipartFile;
 public class PortadaControlador {
 
     private final Portada portada;
+    private final cl.emprendulce.archivos.comun.Almacen almacen;   // entrega la imagen (disco o Supabase)
 
-    public PortadaControlador(Portada portada) {
+    public PortadaControlador(Portada portada, cl.emprendulce.archivos.comun.Almacen almacen) {
         this.portada = portada;
+        this.almacen = almacen;
     }
 
     /**
@@ -44,14 +46,8 @@ public class PortadaControlador {
     /** Entrega la imagen. Como cada una tiene un nombre al azar que no cambia, el navegador la guarda por un año. */
     @GetMapping("/sitio/portada/{nombre}")
     public ResponseEntity<Resource> ver(@PathVariable String nombre) {
-        Path archivo = portada.buscar(nombre);
-        if (archivo == null) return ResponseEntity.notFound().build();
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType("image/webp"))
-                .cacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable())
-                .header("X-Content-Type-Options", "nosniff")
-                .header("Content-Security-Policy", "default-src 'none'")
-                .body(new FileSystemResource(archivo));
+        String clave = portada.clave(nombre);
+        return clave == null ? ResponseEntity.notFound().build() : almacen.entregarPublica(clave);
     }
 
     /** El admin sube o cambia la imagen del banner. Devuelve la dirección nueva. */

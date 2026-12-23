@@ -50,14 +50,17 @@ public class Banners {
     /** Lo que el admin puede cambiar de un banner (los campos de texto solo aplican a los propios). */
     public record Cambio(Boolean activo, String titulo, String texto, String boton, String enlace, String posicion, Ajuste ajuste) {}
 
-    private final Path carpeta;
+    private final Path carpeta;      // aquí queda banners.json (siempre en el disco)
     private final JsonMapper json;
     private final Portada portada;
+    private final cl.emprendulce.archivos.comun.Almacen almacen;   // las imágenes (disco o Supabase)
 
-    public Banners(@Value("${emprendulce.carpeta}") String carpeta, JsonMapper json, Portada portada) {
+    public Banners(@Value("${emprendulce.carpeta}") String carpeta, JsonMapper json, Portada portada,
+                   cl.emprendulce.archivos.comun.Almacen almacen) {
         this.carpeta = Paths.get(carpeta).toAbsolutePath().normalize().resolve("sitio").resolve("banners");
         this.json = json;
         this.portada = portada;
+        this.almacen = almacen;
     }
 
     // ---------------------------------------------------------------- Leer
@@ -124,12 +127,7 @@ public class Banners {
             throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Para el banner usa una imagen horizontal (más ancha que alta).");
         }
         String nombre = UUID.randomUUID() + ".webp";
-        try {
-            Files.createDirectories(carpeta);
-            escribirSeguro(carpeta.resolve(nombre), limpia.bytes());
-        } catch (IOException e) {
-            throw new UncheckedIOException("No se pudo guardar la imagen del banner", e);
-        }
+        almacen.guardar("sitio/banners/" + nombre, limpia.bytes(), "image/webp");
         String antes = b.foto();
         Banner nuevo = new Banner(b.id(), b.tipo(), b.activo(), PREFIJO + nombre, Ajuste.CENTRADO,
                 b.titulo(), b.texto(), b.boton(), b.enlace(), b.posicion());
@@ -167,12 +165,9 @@ public class Banners {
         return completar(nueva);
     }
 
-    /** Busca la imagen de un banner para entregarla. null si el nombre es raro o no existe (404). */
-    public Path buscar(String nombre) {
-        if (!NOMBRE.matcher(nombre).matches()) return null;
-        Path archivo = carpeta.resolve(nombre).normalize();
-        if (!archivo.startsWith(carpeta) || !Files.isRegularFile(archivo)) return null;
-        return archivo;
+    /** Clave de la imagen de un banner para entregarla. null si el nombre es raro (404). */
+    public String clave(String nombre) {
+        return NOMBRE.matcher(nombre).matches() ? "sitio/banners/" + nombre : null;
     }
 
     // ---------------------------------------------------------------- Ayudantes
@@ -268,12 +263,8 @@ public class Banners {
     /** Borra la imagen de un banner (solo si es una de las de esta carpeta). */
     private void borrarImagen(String direccion) {
         if (direccion == null || !direccion.startsWith(PREFIJO)) return;
-        try {
-            Path archivo = buscar(direccion.substring(PREFIJO.length()));
-            if (archivo != null) Files.deleteIfExists(archivo);
-        } catch (IOException e) {
-            log.warn("No se pudo borrar la imagen del banner {}: {}", direccion, e.getMessage());
-        }
+        String clave = clave(direccion.substring(PREFIJO.length()));
+        if (clave != null) almacen.borrar(clave);   // si falla, Almacen lo anota en el log
     }
 
     /** Solo el admin; para cualquier otra persona, la ruta "no existe". */
