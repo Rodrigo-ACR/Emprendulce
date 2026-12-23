@@ -408,4 +408,13 @@ class CatalogoTest {
         assertThat(avatares).isNotEmpty().allMatch(a -> a.matches("^[a-z0-9-]+$")).doesNotContain("../x");
         assertThat(avatares).contains("usuario-07");
     }
+
+    @Test
+    void coloresDelAvatarSoloPasanColores() {
+        // Pares válidos pasan (en mayúscula); nombres, códigos o JSON dañado no
+        var c = cl.emprendulce.catalogo.publico.CatalogoRepositorio.colores("{\"#f6c9a8\":\"#c68642\",\"fill\":\"red\",\"#FFFFFF\":\"#000\\\" onload=x\"}");
+        assertThat(c).containsExactly(java.util.Map.entry("#F6C9A8", "#C68642"));
+        assertThat(cl.emprendulce.catalogo.publico.CatalogoRepositorio.colores("{no es json")).isEmpty();
+        assertThat(cl.emprendulce.catalogo.publico.CatalogoRepositorio.colores(null)).isEmpty();
+    }
 }

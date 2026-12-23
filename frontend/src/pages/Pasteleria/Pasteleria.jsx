@@ -87,7 +87,7 @@ export default function Pasteleria() {
         </div>
         {/* Foto de la chef y del local; sin foto subida, un dibujo */}
         <Fotos $tema={t}>
-          <figure>{p.fotoChef ? <Imagen src={p.fotoChef} alt="La chef" /> : <Icono carpeta="svg-avatares" nombre={p.avatarChef || 'chef-mujer'} tam={110} />}<figcaption>La chef</figcaption></figure>
+          <figure>{p.fotoChef ? <Imagen src={p.fotoChef} alt="La chef" /> : <Avatar nombre={p.avatarChef || 'chef-mujer'} colores={p.coloresChef} tam={110} alt="" />}<figcaption>La chef</figcaption></figure>
           <figure>{p.fotoLocal ? <Imagen src={p.fotoLocal} alt="El local" /> : <Icono nombre="tienda" tam={90} />}<figcaption>El local</figcaption></figure>
         </Fotos>
       </Cabecera>
@@ -125,7 +125,7 @@ export default function Pasteleria() {
               <div className="resena" key={r.id || i}>
                 {/* Quién la escribió (avatar y nombre) y la carita según sus estrellas */}
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                  <Avatar nombre={r.avatar} tam={30} />
+                  <Avatar nombre={r.avatar} colores={r.colores} tam={30} />
                   <b>{r.autora}</b>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>

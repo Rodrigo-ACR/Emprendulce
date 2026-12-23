@@ -5,7 +5,8 @@ import { api } from './api.js';
 export const misDatos = () => api('/usuarios/yo/datos');
 export const guardarMisDatos = (datos) => api('/usuarios/yo/datos', { metodo: 'PUT', cuerpo: datos });
 
-export const cambiarAvatar = (avatar) => api('/usuarios/yo/avatar', { metodo: 'PUT', cuerpo: { avatar } });
+// Cambia el avatar y sus colores ({ "#ORIGINAL": "#NUEVO" }); el servidor revisa que todo sea válido
+export const cambiarAvatar = (avatar, colores = {}) => api('/usuarios/yo/avatar', { metodo: 'PUT', cuerpo: { avatar, colores } });
 
 export const misDireccionesGuardadas = () => api('/usuarios/yo/direcciones');
 export const agregarDireccion = (d) => api('/usuarios/yo/direcciones', { metodo: 'POST', cuerpo: d });

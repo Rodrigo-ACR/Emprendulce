@@ -100,13 +100,13 @@ export default function MenuUsuario() {
     <Contenedor ref={caja}>
       <Disparador type="button" aria-label="Menú de mi cuenta" aria-haspopup="menu" aria-expanded={abierto} onClick={() => setAbierto((a) => !a)}>
         {/* El avatar que eligió la persona en "Mis datos" */}
-        <Avatar nombre={usuario.avatar?.avatar} tam={32} />
+        <Avatar nombre={usuario.avatar?.avatar} colores={usuario.avatar?.colores} tam={32} />
       </Disparador>
       {abierto && (
         <Lista role="menu">
           {/* Quién está conectado */}
           <div className="quien" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Avatar nombre={usuario.avatar?.avatar} tam={40} />
+            <Avatar nombre={usuario.avatar?.avatar} colores={usuario.avatar?.colores} tam={40} />
             <span style={{ display: 'grid' }}>
               <b>{usuario.nombre}</b>
               <small>{ROLES[usuario.rol] || ''}</small>

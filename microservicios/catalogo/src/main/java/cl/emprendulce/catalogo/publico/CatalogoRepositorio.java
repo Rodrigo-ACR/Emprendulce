@@ -146,12 +146,13 @@ public class CatalogoRepositorio {
         // 2. Las últimas
         var dia = DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.of("es", "CL"));   // igual que en el perfil
         List<Resena> ultimas = db.query("""
-                select r.id::text id, r.estrellas, r.texto, split_part(u.nombre, ' ', 1) autora, r.creado_en, u.avatar->>'avatar' avatar
+                select r.id::text id, r.estrellas, r.texto, split_part(u.nombre, ' ', 1) autora, r.creado_en, u.avatar->>'avatar' avatar, u.avatar->>'colores' colores
                 from emprendulce.resenas r join emprendulce.usuarios u on u.id = r.clienta_id
                 where r.producto_id = :id and r.estado = 'publicada'
                 order by r.creado_en desc""" + " limit " + RESENAS_POR_PRODUCTO, p,
                 (r, i) -> new Resena(r.getString("id"), r.getInt("estrellas"), r.getString("texto"), r.getString("autora"),
-                        r.getObject("creado_en", java.time.OffsetDateTime.class).format(dia), avatar(r.getString("avatar"))));
+                        r.getObject("creado_en", java.time.OffsetDateTime.class).format(dia), avatar(r.getString("avatar")),
+                        colores(r.getString("colores"))));
         return new ResenasProducto(promedio, total, Estrellas.color(promedio, total), ultimas);
     }
 
@@ -222,7 +223,7 @@ public class CatalogoRepositorio {
     public Optional<PerfilPasteleria> perfil(String slug) {
         var p = new MapSqlParameterSource("slug", slug);
         var filas = db.query("""
-                select pa.*, ST_Y(pa.ubicacion::geometry) lat, ST_X(pa.ubicacion::geometry) lng, u.avatar->>'avatar' avatar_chef
+                select pa.*, ST_Y(pa.ubicacion::geometry) lat, ST_X(pa.ubicacion::geometry) lng, u.avatar->>'avatar' avatar_chef, u.avatar->>'colores' colores_chef
                 from emprendulce.pastelerias pa left join emprendulce.usuarios u on u.id = pa.usuario_id
                 where pa.slug = :slug and pa.estado = 'activa'""", p, (r, i) -> r.getObject("id", UUID.class) == null ? null : new Object[] {
                 r.getObject("id", UUID.class), r.getString("nombre"), r.getString("historia"), r.getString("foto_chef"),
@@ -230,7 +231,7 @@ public class CatalogoRepositorio {
                 r.getBoolean("verificada"), r.getDouble("promedio_estrellas"), r.getInt("total_resenas"),
                 r.getString("nivel"), r.getInt("costo_despacho"),
                 r.getObject("lat") == null ? null : r.getDouble("lat"), r.getObject("lng") == null ? null : r.getDouble("lng"),
-                r.getString("avatar_chef")});
+                r.getString("avatar_chef"), r.getString("colores_chef")});
         if (filas.isEmpty()) return Optional.empty();
         Object[] f = filas.get(0);
         UUID id = (UUID) f[0];
@@ -241,17 +242,19 @@ public class CatalogoRepositorio {
         List<TarjetaProducto> productos = db.query(SELECT_TARJETA + " and pa.id = :id" + GROUP_TARJETA + " order by pr.creado_en desc", pid, this::tarjeta);
         DateTimeFormatter dia = DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.of("es", "CL"));
         List<Resena> resenas = db.query("""
-                select r.id::text id, r.estrellas, r.texto, split_part(u.nombre, ' ', 1) autora, r.creado_en, u.avatar->>'avatar' avatar
+                select r.id::text id, r.estrellas, r.texto, split_part(u.nombre, ' ', 1) autora, r.creado_en, u.avatar->>'avatar' avatar, u.avatar->>'colores' colores
                 from emprendulce.resenas r join emprendulce.usuarios u on u.id = r.clienta_id
                 where r.pasteleria_id = :id and r.estado = 'publicada' order by r.creado_en desc limit 5""",
                 pid, (r, i) -> new Resena(r.getString("id"), r.getInt("estrellas"), r.getString("texto"), r.getString("autora"),
-                        r.getObject("creado_en", java.time.OffsetDateTime.class).format(dia), avatar(r.getString("avatar"))));
+                        r.getObject("creado_en", java.time.OffsetDateTime.class).format(dia), avatar(r.getString("avatar")),
+                        colores(r.getString("colores"))));
 
         double prom = (double) f[9];
         int total = (int) f[10];
         return Optional.of(new PerfilPasteleria((String) f[1], slug, (String) f[2], (String) f[3], (String) f[4], (String) f[5],
                 (String) f[6], (String) f[7], (boolean) f[8], prom, total, Estrellas.color(prom, total), (String) f[11], (int) f[12],
-                (Double) f[13], (Double) f[14], horarios, productos, resenas, f[15] == null ? "chef-mujer" : avatar((String) f[15])));
+                (Double) f[13], (Double) f[14], horarios, productos, resenas, f[15] == null ? "chef-mujer" : avatar((String) f[15]),
+                colores((String) f[16])));
     }
 
     /**
@@ -260,6 +263,31 @@ public class CatalogoRepositorio {
      */
     static String avatar(String nombre) {
         return nombre != null && nombre.matches("^[a-z0-9-]{1,30}$") ? nombre : "usuario-11";
+    }
+
+    /** Lector de JSON para los colores del avatar. */
+    private static final tools.jackson.databind.json.JsonMapper JSON = tools.jackson.databind.json.JsonMapper.builder().build();
+    private static final java.util.regex.Pattern HEX = java.util.regex.Pattern.compile("^#[0-9A-Fa-f]{6}$");
+
+    /**
+     * Los colores cambiados del avatar, leídos del JSON guardado.
+     * Solo pasan pares "#RRGGBB": "#RRGGBB" (máximo 40); si algo viene raro, se devuelve vacío y el avatar sale con sus colores.
+     */
+    public static java.util.Map<String, String> colores(String json) {
+        java.util.Map<String, String> limpio = new java.util.TreeMap<>();
+        if (json == null || json.isBlank()) return limpio;
+        try {
+            java.util.Map<?, ?> m = JSON.readValue(json, java.util.Map.class);
+            for (var e : m.entrySet()) {
+                if (limpio.size() >= 40) break;
+                if (e.getKey() instanceof String a && e.getValue() instanceof String b && HEX.matcher(a).matches() && HEX.matcher(b).matches()) {
+                    limpio.put(a.toUpperCase(java.util.Locale.ROOT), b.toUpperCase(java.util.Locale.ROOT));
+                }
+            }
+        } catch (RuntimeException e) {
+            return new java.util.TreeMap<>();   // JSON dañado: sin colores
+        }
+        return limpio;
     }
 
     /** Pastelerías activas; si viene un punto, con su distancia y ordenadas de la más cercana. */

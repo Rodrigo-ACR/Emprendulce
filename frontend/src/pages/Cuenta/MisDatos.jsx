@@ -8,6 +8,7 @@ import Cargando from '../../components/Cargando/Cargando.jsx';
 import Estado from '../../components/Estado/Estado.jsx';
 import { useSesion } from '../../hooks/useSesion.jsx';
 import Avatar from '../../components/Avatar/Avatar.jsx';
+import EditorAvatar from '../../components/EditorAvatar/EditorAvatar.jsx';
 import { cambiarAvatar, misDatos, guardarMisDatos, misDireccionesGuardadas, agregarDireccion, editarDireccion,
   direccionPrincipal, borrarDireccion } from '../../services/usuarios.js';
 import { validarRut, formatearRut } from '../../utils/rut.js';
@@ -34,14 +35,9 @@ const Caja = styled.div`
   .aviso.ok { color: var(--color-exito); }
   .aviso.error { color: var(--color-error); }
 
-  /* Elegir el avatar: grilla de círculos; el elegido queda con borde rosado */
-  .avatares { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: var(--esp-2); }
-  .avatares button { border: 3px solid transparent; border-radius: 50%; padding: 2px; background: none; cursor: pointer; display: grid; place-items: center; }
-  .avatares button[aria-checked='true'] { border-color: var(--color-primario); }
-  .avatares button:hover { border-color: var(--color-borde); }
-  .avatares button[aria-checked='true']:hover { border-color: var(--color-primario); }
-  .avatares button:focus-visible { outline: 2px solid var(--color-primario); outline-offset: 2px; }
-  .actual { display: flex; align-items: center; gap: var(--esp-3); }
+  /* Avatar actual con el botón para abrir el editor */
+  .actual { display: flex; align-items: center; gap: var(--esp-3); flex-wrap: wrap; }
+  .actual .texto { flex: 1; min-width: 180px; }
 
   .direcciones { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: var(--esp-3); }
   .direccion { border: 1px solid var(--color-borde); border-radius: var(--radio-l); padding: var(--esp-3); display: grid; gap: 6px; align-content: start; }
@@ -90,15 +86,12 @@ function formatearCelular(c) {
   return m ? `+56 9 ${m[1]} ${m[2]}` : (c || '');
 }
 
-// Los avatares que se pueden elegir (los mismos que acepta el servidor). El de "admin" solo lo ve el admin.
-const AVATARES = [...Array.from({ length: 20 }, (_, i) => `usuario-${String(i + 1).padStart(2, '0')}`),
-  'chef-mujer', 'chef-hombre', 'alien', 'robot', 'heisenberg'];
-
 const VACIA = { alias: 'Casa', calle: '', numero: '', depto: '', comuna: '', referencia: '', principal: false };
 
 export default function MisDatos() {
   const { usuario, actualizarUsuario } = useSesion();
   const [avisoAvatar, setAvisoAvatar] = useState(null);
+  const [editorAbierto, setEditorAbierto] = useState(false);   // ventana "Edita tu avatar"
   const [datos, setDatos] = useState(null);         // lo guardado en el servidor
   const [form, setForm] = useState(null);           // lo que se está escribiendo
   const [direcciones, setDirecciones] = useState(null);
@@ -153,19 +146,15 @@ export default function MisDatos() {
     }
   };
 
-  // 3b. Elegir el avatar: se guarda al tiro y el menú de arriba cambia también
-  const elegirAvatar = async (nombre) => {
+  // 3b. Guardar el avatar y sus colores (lo llama el editor). El menú de arriba cambia al tiro.
+  //     Si el servidor dice que no, el error sube al editor y la ventana queda abierta.
+  const guardarAvatar = async (nombre, colores) => {
     setAvisoAvatar(null);
-    try {
-      const d = await cambiarAvatar(nombre);
-      setDatos(d);
-      actualizarUsuario({ avatar: { ...(usuario?.avatar || {}), avatar: d.avatar } });
-      setAvisoAvatar({ tipo: 'ok', texto: 'Listo, ese es tu nuevo avatar.' });
-    } catch (err) {
-      setAvisoAvatar({ tipo: 'error', texto: err.message });
-    }
+    const d = await cambiarAvatar(nombre, colores);
+    setDatos(d);
+    actualizarUsuario({ avatar: { ...(usuario?.avatar || {}), avatar: d.avatar, colores: d.colores || {} } });
+    setAvisoAvatar({ tipo: 'ok', texto: 'Listo, tu avatar quedó guardado.' });
   };
-  const opciones = datos.rol === 'admin' ? ['admin', ...AVATARES] : AVATARES;
 
   // 4. Direcciones: después de cada cambio se vuelve a pedir la lista (así la principal queda siempre bien)
   const recargarDirecciones = async () => setDirecciones(await misDireccionesGuardadas());
@@ -183,22 +172,21 @@ export default function MisDatos() {
       {/* ---------- Avatar (el ícono del perfil) ---------- */}
       <section className="seccion" aria-labelledby="t-avatar">
         <div className="actual">
-          <Avatar nombre={datos.avatar} tam={64} />
-          <div>
+          <Avatar nombre={datos.avatar} colores={datos.colores} tam={72} />
+          <div className="texto">
             <h2 id="t-avatar">Tu avatar</h2>
-            <p className="sub">Sale en el menú de arriba y junto a tus opiniones.</p>
+            <p className="sub">Sale en el menú de arriba y junto a tus opiniones. Elige el dibujo y píntalo a tu gusto.</p>
           </div>
-        </div>
-        <div className="avatares" role="radiogroup" aria-labelledby="t-avatar">
-          {opciones.map((a) => (
-            <button key={a} type="button" role="radio" aria-checked={datos.avatar === a} aria-label={`Avatar ${a.replace('-', ' ')}`}
-                    onClick={() => elegirAvatar(a)}>
-              <Avatar nombre={a} tam={48} />
-            </button>
-          ))}
+          <Boton variante="contorno" onClick={() => setEditorAbierto(true)}>Editar avatar</Boton>
         </div>
         {avisoAvatar && <p role="status" className={`aviso ${avisoAvatar.tipo}`}>{avisoAvatar.texto}</p>}
       </section>
+
+      {/* La ventana se monta solo al abrirla: así parte siempre con lo guardado */}
+      {editorAbierto && (
+        <EditorAvatar abierto alCerrar={() => setEditorAbierto(false)} rol={datos.rol}
+                      avatar={datos.avatar} colores={datos.colores} alGuardar={guardarAvatar} />
+      )}
 
       {/* ---------- Datos personales ---------- */}
       <form className="seccion" onSubmit={guardar} noValidate aria-labelledby="t-personales">

@@ -186,11 +186,30 @@ class MisDatosTest {
         // Se ve también en "quién soy" (lo usa el menú de arriba)
         mvc.perform(get("/usuarios/yo").with(PAULA)).andExpect(jsonPath("$.avatar.avatar").value("usuario-07"));
         // Nombres raros o el de admin (sin ser admin) no
-        for (String malo : new String[] {"../../etc/passwd", "usuario-99", "admin", "", "<svg>"}) {
+        for (String malo : new String[] {"../../etc/passwd", "usuario-99", "admin", "chef-mujer", "", "<svg>"}) {
             mvc.perform(put("/usuarios/yo/avatar").with(PAULA).contentType("application/json").content("{\"avatar\":\"" + malo + "\"}"))
                .andExpect(status().isBadRequest());
         }
-        mvc.perform(put("/usuarios/yo/avatar").with(PAULA).contentType("application/json").content("{\"avatar\":\"chef-mujer\"}"))
-           .andExpect(jsonPath("$.avatar").value("chef-mujer"));
+        mvc.perform(put("/usuarios/yo/avatar").with(PAULA).contentType("application/json").content("{\"avatar\":\"alien\"}"))
+           .andExpect(jsonPath("$.avatar").value("alien"));
+    }
+
+    @Test @Order(10)
+    void coloresDelAvatar() throws Exception {
+        // Guarda colores (en minúscula se ordenan a mayúscula; un color igual al original no se guarda)
+        mvc.perform(put("/usuarios/yo/avatar").with(PAULA).contentType("application/json")
+                .content("{\"avatar\":\"usuario-04\",\"colores\":{\"#f6c9a8\":\"#c68642\",\"#5A3A2E\":\"#E8708A\",\"#FFFFFF\":\"#FFFFFF\"}}"))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.colores['#F6C9A8']").value("#C68642"))
+           .andExpect(jsonPath("$.colores['#5A3A2E']").value("#E8708A"))
+           .andExpect(jsonPath("$.colores.length()").value(2));
+        // Nada que no sea un color: ni nombres, ni comillas, ni código
+        for (String malo : new String[] {"{\"#FFF\":\"#000000\"}", "{\"#FFFFFF\":\"red\"}", "{\"#FFFFFF\":\"#000\\\" onload=x\"}", "{\"fill\":\"#000000\"}"}) {
+            mvc.perform(put("/usuarios/yo/avatar").with(PAULA).contentType("application/json").content("{\"avatar\":\"usuario-04\",\"colores\":" + malo + "}"))
+               .andExpect(status().isBadRequest());
+        }
+        // Sin colores: vuelve a los de siempre
+        mvc.perform(put("/usuarios/yo/avatar").with(PAULA).contentType("application/json").content("{\"avatar\":\"usuario-04\"}"))
+           .andExpect(jsonPath("$.colores.length()").value(0));
     }
 }

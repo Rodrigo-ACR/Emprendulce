@@ -77,7 +77,7 @@ export default function ResenasProducto({ r }) {
         {r.ultimas.map((o, i) => (
           <article className="opinion" key={o.id || i}>
             <div className="quien">
-              <Avatar nombre={o.avatar} tam={36} />
+              <Avatar nombre={o.avatar} colores={o.colores} tam={36} />
               <span><b>{o.autora}</b><small>{o.fecha}</small></span>
             </div>
             <div className="nota-cara">

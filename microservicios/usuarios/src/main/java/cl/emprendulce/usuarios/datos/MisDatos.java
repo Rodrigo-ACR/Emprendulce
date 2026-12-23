@@ -37,41 +37,80 @@ public class MisDatos {
 
     // ---------------------------------------------------------------- Datos personales
 
-    public record Datos(String nombre, String correo, String rut, String celular, String rol, String desde, String avatar) {}
+    public record Datos(String nombre, String correo, String rut, String celular, String rol, String desde, String avatar,
+                        Map<String, String> colores) {}   // colores cambiados del avatar: { "#COLOR_ORIGINAL": "#COLOR_NUEVO" }
 
     public record CambioDatos(String nombre, String rut, String celular) {}
 
     /** Mis datos. El correo es el de Firebase (con el que inicia sesión), por eso aquí solo se muestra. */
     public Datos ver(Usuario u) {
         return new Datos(u.getNombre(), u.getCorreo(), u.getRut(), u.getTelefono(), u.getRol().name(),
-                u.getCreadoEn() == null ? null : u.getCreadoEn().toLocalDate().toString(), avatarDe(u));
+                u.getCreadoEn() == null ? null : u.getCreadoEn().toLocalDate().toString(), avatarDe(u), coloresDe(u));
     }
 
     // ---------------------------------------------------------------- Avatar (el ícono del perfil)
 
-    /** Avatares que cualquiera puede elegir (los dibujos de assets/svg/svg-avatares). */
+    /** Avatares que cualquiera puede elegir: los 20 normales y los 3 especiales (dibujos de assets/svg/svg-avatares). */
     static final java.util.Set<String> AVATARES = java.util.stream.Stream.concat(
             java.util.stream.IntStream.rangeClosed(1, 20).mapToObj(n -> String.format("usuario-%02d", n)),
-            java.util.stream.Stream.of("chef-mujer", "chef-hombre", "alien", "robot", "heisenberg")).collect(java.util.stream.Collectors.toUnmodifiableSet());
+            java.util.stream.Stream.of("alien", "robot", "heisenberg")).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    /** Los de chef son para pastelerías (y el admin); el de admin, solo para el admin. */
+    static final java.util.Set<String> DE_CHEF = java.util.Set.of("chef-mujer", "chef-hombre");
+    /** Cuántos colores se pueden cambiar como máximo (un avatar tiene menos de 30). */
+    static final int MAXIMO_COLORES = 40;
+    static final java.util.regex.Pattern HEX = java.util.regex.Pattern.compile("^#[0-9A-F]{6}$");
+
+    /** true si esta cuenta puede usar ese avatar, según su rol. */
+    static boolean puedeUsar(Usuario u, String avatar) {
+        String rol = u.getRol().name();
+        return AVATARES.contains(avatar)
+                || (DE_CHEF.contains(avatar) && (rol.equals("pasteleria") || rol.equals("admin")))
+                || ("admin".equals(avatar) && rol.equals("admin"));
+    }
 
     /** El avatar guardado de la cuenta (o el de siempre si no tiene). */
     static String avatarDe(Usuario u) {
         Object a = u.getAvatar() == null ? null : u.getAvatar().get("avatar");
-        return a instanceof String s && (AVATARES.contains(s) || "admin".equals(s)) ? s : "usuario-11";
+        return a instanceof String s && (AVATARES.contains(s) || DE_CHEF.contains(s) || "admin".equals(s)) ? s : "usuario-11";
+    }
+
+    /** Los colores cambiados que tiene guardados (solo pares #RRGGBB válidos). */
+    @SuppressWarnings("unchecked")
+    static Map<String, String> coloresDe(Usuario u) {
+        Object c = u.getAvatar() == null ? null : u.getAvatar().get("colores");
+        Map<String, String> limpio = new java.util.TreeMap<>();
+        if (c instanceof Map<?, ?> m) {
+            m.forEach((k, v) -> {
+                if (k instanceof String a && v instanceof String b && HEX.matcher(a).matches() && HEX.matcher(b).matches()) limpio.put(a, b);
+            });
+        }
+        return limpio;
     }
 
     /**
-     * Cambia el avatar de la cuenta.
-     * Solo se aceptan los de la lista (así nadie guarda un nombre raro); el de "admin" es solo para el admin.
-     * Se conservan los colores que ya tenía guardados.
+     * Cambia el avatar de la cuenta y sus colores.
+     * 1. El avatar tiene que ser de la lista y permitido para su rol (chef: pastelerías; admin: solo el admin).
+     * 2. Los colores son pares "#COLOR_ORIGINAL": "#COLOR_NUEVO" (solo #RRGGBB, máximo 40): así en el dibujo
+     *    nunca se guarda otra cosa que un color. Si no vienen colores, el avatar queda con sus colores de siempre.
      */
     @Transactional
-    public Datos cambiarAvatar(Usuario u, String avatar) {
-        boolean valido = AVATARES.contains(avatar) || ("admin".equals(avatar) && u.getRol().name().equals("admin"));
-        if (avatar == null || !valido) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Elige uno de los avatares de la lista.");
+    public Datos cambiarAvatar(Usuario u, String avatar, Map<String, String> colores) {
+        if (avatar == null || !puedeUsar(u, avatar)) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Elige uno de los avatares de la lista.");
+        Map<String, String> limpios = new java.util.TreeMap<>();
+        if (colores != null) {
+            if (colores.size() > MAXIMO_COLORES) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Son demasiados colores.");
+            colores.forEach((original, nuevo) -> {
+                String a = original == null ? "" : original.toUpperCase(java.util.Locale.ROOT);
+                String b = nuevo == null ? "" : nuevo.toUpperCase(java.util.Locale.ROOT);
+                if (!HEX.matcher(a).matches() || !HEX.matcher(b).matches()) {
+                    throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Los colores tienen que ser como #E8708A.");
+                }
+                if (!a.equals(b)) limpios.put(a, b);   // un color cambiado por sí mismo no se guarda
+            });
+        }
         Map<String, Object> nuevo = new java.util.HashMap<>(u.getAvatar() == null ? Map.of() : u.getAvatar());
         nuevo.put("avatar", avatar);
-        nuevo.putIfAbsent("colores", Map.of());
+        nuevo.put("colores", limpios);
         u.setAvatar(nuevo);
         usuarios.saveAndFlush(u);
         return ver(u);
