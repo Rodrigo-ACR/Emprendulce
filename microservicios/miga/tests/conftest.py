@@ -65,7 +65,7 @@ def _dejar_persona(uid: str):
     """Hace lo que hace Usuarios al iniciar sesión: deja ed:persona:<uid> en Redis (sacado de los datos de prueba)."""
     import json
     with bd.postgres().connection() as c:
-        fila = c.execute("select id::text, nombre, correo::text, rol::text, pasteleria_id::text from emprendulce.usuarios where firebase_uid = %s",
+        fila = c.execute("select id::text, nombre, correo::text, rol::text, pasteleria_id::text from usuarios.usuarios where firebase_uid = %s",
                          (uid,)).fetchone()
     if fila:
         bd.cache().set(f"ed:persona:{uid}", json.dumps({"id": fila[0], "nombre": fila[1], "correo": fila[2],

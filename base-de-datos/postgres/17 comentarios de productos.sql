@@ -6,7 +6,7 @@
    así que se puede correr más de una vez sin repetir nada.
    Correr después del 16 (o del 07). No correr en producción.
    ===================================================================== */
-SET search_path TO emprendulce, public;
+SET search_path TO emprendulce, usuarios, catalogo, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, public;   -- vale antes y después del archivo 30 (un esquema por servicio)
 
 -- ---------- Clientas y clientes de prueba ----------
 -- Cuentas solo para los comentarios: no tienen cuenta en Firebase, así que no pueden iniciar sesión.

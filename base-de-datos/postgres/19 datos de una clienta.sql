@@ -18,7 +18,7 @@
   \quit
 \endif
 
-SET search_path TO emprendulce, public;
+SET search_path TO emprendulce, usuarios, catalogo, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, public;   -- vale antes y después del archivo 30 (un esquema por servicio)
 -- Guarda el correo para usarlo dentro de los bloques de abajo
 SELECT set_config('emprendulce.correo_prueba', :'correo', false) AS correo_elegido;
 
@@ -32,15 +32,15 @@ DECLARE
 BEGIN
     -- Esta parte busca el producto dentro de la pastelería del pedido y elige el tamaño
     SELECT tp.id tamano_id, tp.precio, pr.id producto_id, pr.nombre INTO t
-    FROM emprendulce.pedidos pe
-    JOIN emprendulce.productos pr ON pr.pasteleria_id = pe.pasteleria_id AND pr.nombre = producto
-    JOIN emprendulce.tamanos_producto tp ON tp.producto_id = pr.id
+    FROM pedidos pe
+    JOIN productos pr ON pr.pasteleria_id = pe.pasteleria_id AND pr.nombre = producto
+    JOIN tamanos_producto tp ON tp.producto_id = pr.id
     WHERE pe.id = ped AND (tamano IS NULL OR tp.nombre = tamano)
     ORDER BY tp.precio LIMIT 1;
     IF t IS NULL THEN
         RAISE EXCEPTION 'No se encontró el producto "%" en la pastelería del pedido', producto;
     END IF;
-    INSERT INTO emprendulce.pedido_items (pedido_id, producto_id, tamano_id, nombre, cantidad, precio_unitario, personalizacion)
+    INSERT INTO pedido_items (pedido_id, producto_id, tamano_id, nombre, cantidad, precio_unitario, personalizacion)
     VALUES (ped, t.producto_id, t.tamano_id, t.nombre, cantidad, t.precio, personalizacion);
 END $$;
 
@@ -55,20 +55,20 @@ DECLARE
     n INT := 0;
 BEGIN
     -- 1. Pago de prueba aprobado (el trigger revisa que el monto sea el total y lo marca pagado)
-    INSERT INTO emprendulce.pagos (pedido_id, proveedor, token_proveedor, estado, monto)
-    SELECT ped, 'webpay', 'prueba-' || ped, 'aprobado', total FROM emprendulce.pedidos WHERE id = ped;
+    INSERT INTO pagos (pedido_id, proveedor, token_proveedor, estado, monto)
+    SELECT ped, 'webpay', 'prueba-' || ped, 'aprobado', total FROM pedidos WHERE id = ped;
     -- 2. Avanza paso a paso (los retiros no pasan por "en camino")
-    SELECT tipo_entrega = 'retiro' INTO es_retiro FROM emprendulce.pedidos WHERE id = ped;
+    SELECT tipo_entrega = 'retiro' INTO es_retiro FROM pedidos WHERE id = ped;
     FOREACH paso IN ARRAY pasos LOOP
-        EXIT WHEN (SELECT estado::text FROM emprendulce.pedidos WHERE id = ped) = hasta;
+        EXIT WHEN (SELECT estado::text FROM pedidos WHERE id = ped) = hasta;
         CONTINUE WHEN paso = 'en_camino' AND es_retiro;
-        UPDATE emprendulce.pedidos SET estado = paso::emprendulce.estado_pedido WHERE id = ped;
+        UPDATE pedidos SET estado = paso::estado_pedido WHERE id = ped;
     END LOOP;
     -- 3. Fechas: el pedido y su historial parten en "creado", con 40 minutos entre cada cambio
-    UPDATE emprendulce.pedidos SET creado_en = creado WHERE id = ped;
-    UPDATE emprendulce.pagos SET pagado_en = creado + interval '2 minutes', creado_en = creado WHERE pedido_id = ped;
-    FOR paso IN SELECT id::text FROM emprendulce.pedido_estados WHERE pedido_id = ped ORDER BY id LOOP
-        UPDATE emprendulce.pedido_estados SET creado_en = creado + (n * interval '40 minutes') WHERE id = paso::bigint;
+    UPDATE pedidos SET creado_en = creado WHERE id = ped;
+    UPDATE pagos SET pagado_en = creado + interval '2 minutes', creado_en = creado WHERE pedido_id = ped;
+    FOR paso IN SELECT id::text FROM pedido_estados WHERE pedido_id = ped ORDER BY id LOOP
+        UPDATE pedido_estados SET creado_en = creado + (n * interval '40 minutes') WHERE id = paso::bigint;
         n := n + 1;
     END LOOP;
 END $$;

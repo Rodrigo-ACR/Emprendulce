@@ -6,7 +6,7 @@
    Las fechas van con zona horaria (TIMESTAMPTZ).
    Los borrados de usuarios son "suaves" (eliminado_en) por la ley de datos.
    ===================================================================== */
-SET search_path TO emprendulce, public;
+SET search_path TO emprendulce, usuarios, catalogo, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, public;
 
 /* =====================================================================
    MICROSERVICIO DE USUARIOS (Java Spring Boot)

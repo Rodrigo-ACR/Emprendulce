@@ -45,7 +45,7 @@ public class CifrarAntiguos implements ApplicationRunner {
         int total = 0;
         while (true) {
             List<Map<String, Object>> filas = db.queryForList("""
-                    select id, rut, telefono from emprendulce.usuarios
+                    select id, rut, telefono from usuarios.usuarios
                     where (rut <> '' and rut not like 'v1:%') or (telefono <> '' and telefono not like 'v1:%') limit 200""", Map.of());
             if (filas.isEmpty()) return total;
             for (Map<String, Object> f : filas) {
@@ -53,7 +53,7 @@ public class CifrarAntiguos implements ApplicationRunner {
                 String tel = (String) f.get("telefono");
                 boolean rutPlano = rut != null && !rut.isEmpty() && !Cifrado.esCifrado(rut);
                 db.update("""
-                        update emprendulce.usuarios set rut = :rut, rut_huella = coalesce(:huella, rut_huella), telefono = :tel where id = :id""",
+                        update usuarios.usuarios set rut = :rut, rut_huella = coalesce(:huella, rut_huella), telefono = :tel where id = :id""",
                         new MapSqlParameterSource("id", f.get("id"))
                                 .addValue("rut", rutPlano ? cifrado.cifrar(rut) : rut)
                                 .addValue("huella", rutPlano ? cifrado.huella(rut) : null)
@@ -68,12 +68,12 @@ public class CifrarAntiguos implements ApplicationRunner {
         int total = 0;
         while (true) {
             List<Map<String, Object>> filas = db.queryForList("""
-                    select id, calle, numero, depto, referencia from emprendulce.direcciones
+                    select id, calle, numero, depto, referencia from usuarios.direcciones
                     where (calle <> '' and calle not like 'v1:%') or (numero <> '' and numero not like 'v1:%')
                        or (depto <> '' and depto not like 'v1:%') or (referencia <> '' and referencia not like 'v1:%') limit 200""", Map.of());
             if (filas.isEmpty()) return total;
             for (Map<String, Object> f : filas) {
-                db.update("update emprendulce.direcciones set calle = :c, numero = :n, depto = :d, referencia = :r where id = :id",
+                db.update("update usuarios.direcciones set calle = :c, numero = :n, depto = :d, referencia = :r where id = :id",
                         new MapSqlParameterSource("id", f.get("id")).addValue("c", plano((String) f.get("calle")))
                                 .addValue("n", plano((String) f.get("numero"))).addValue("d", plano((String) f.get("depto")))
                                 .addValue("r", plano((String) f.get("referencia"))));

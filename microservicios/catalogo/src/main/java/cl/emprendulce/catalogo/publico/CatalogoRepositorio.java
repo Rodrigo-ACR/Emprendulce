@@ -33,13 +33,13 @@ public class CatalogoRepositorio {
 
     /** Las 6 categorías (tortas, pasteles, cupcakes...). */
     public List<Categoria> categorias() {
-        return db.query("select id, nombre, slug, icono from emprendulce.categorias order by id",
+        return db.query("select id, nombre, slug, icono from catalogo.categorias order by id",
                 (r, i) -> new Categoria(r.getInt("id"), r.getString("nombre"), r.getString("slug"), r.getString("icono")));
     }
 
     /** Los alérgenos (gluten, lactosa, huevo...). */
     public List<Alergeno> alergenos() {
-        return db.query("select id, nombre from emprendulce.alergenos order by id",
+        return db.query("select id, nombre from catalogo.alergenos order by id",
                 (r, i) -> new Alergeno(r.getInt("id"), r.getString("nombre")));
     }
 
@@ -93,9 +93,9 @@ public class CatalogoRepositorio {
         var filas = db.query("""
                 select pr.*, c.id cat_id, c.nombre cat_nombre, c.slug cat_slug, c.icono cat_icono,
                        pa.nombre pa_nombre, pa.slug pa_slug, pa.verificada, pa.promedio_estrellas, pa.total_resenas, pa.nivel
-                from emprendulce.productos pr
-                join emprendulce.categorias c on c.id = pr.categoria_id
-                join emprendulce.pastelerias pa on pa.id = pr.pasteleria_id and pa.estado = 'activa'
+                from catalogo.productos pr
+                join catalogo.categorias c on c.id = pr.categoria_id
+                join catalogo.pastelerias pa on pa.id = pr.pasteleria_id and pa.estado = 'activa'
                 where pr.id = :id and pr.visible and pr.eliminado_en is null""",
                 new MapSqlParameterSource("id", id), (r, i) -> new Object[] {
                         r.getString("nombre"), r.getString("descripcion"), r.getString("foto"),
@@ -112,7 +112,7 @@ public class CatalogoRepositorio {
     /** Instagram y WhatsApp públicos de la pastelería ({null, null} si no tiene o falta el archivo 23). */
     private String[] contacto(UUID pasteleria) {
         try {
-            return db.queryForObject("select instagram, whatsapp from emprendulce.pastelerias where id = :pa", Map.of("pa", pasteleria),
+            return db.queryForObject("select instagram, whatsapp from catalogo.pastelerias where id = :pa", Map.of("pa", pasteleria),
                     (r, i) -> new String[] {r.getString(1), r.getString(2)});
         } catch (org.springframework.dao.DataAccessException e) {
             return new String[] {null, null};
@@ -121,7 +121,7 @@ public class CatalogoRepositorio {
 
     /** Disponibilidad de la pastelería de un producto (para avisar en la página del producto). */
     private Disponibilidad disponibilidadDelProducto(UUID producto) {
-        UUID pa = db.queryForObject("select pasteleria_id from emprendulce.productos where id = :id", Map.of("id", producto), UUID.class);
+        UUID pa = db.queryForObject("select pasteleria_id from catalogo.productos where id = :id", Map.of("id", producto), UUID.class);
         return disponibilidad(pa);
     }
 
@@ -132,10 +132,10 @@ public class CatalogoRepositorio {
     public Disponibilidad disponibilidad(UUID pasteleria) {
         try {
             var p = new MapSqlParameterSource("pa", pasteleria);
-            Object[] pausa = db.queryForObject("select pausada, mensaje_pausa from emprendulce.pastelerias where id = :pa", p,
+            Object[] pausa = db.queryForObject("select pausada, mensaje_pausa from catalogo.pastelerias where id = :pa", p,
                     (r, i) -> new Object[] {r.getBoolean("pausada"), r.getString("mensaje_pausa")});
             List<DiaCerrado> cerrados = db.query("""
-                    select desde::text, hasta::text, motivo from emprendulce.dias_cerrados
+                    select desde::text, hasta::text, motivo from catalogo.dias_cerrados
                     where pasteleria_id = :pa and hasta >= (now() at time zone 'America/Santiago')::date
                     order by desde limit 5""", p, (r, i) -> new DiaCerrado(r.getString(1), r.getString(2), r.getString(3)));
             return new Disponibilidad((boolean) pausa[0], (String) pausa[1], cerrados);
@@ -154,7 +154,7 @@ public class CatalogoRepositorio {
         List<String> todas = new ArrayList<>();
         if (principal != null && !principal.isBlank()) todas.add(principal);
         try {
-            todas.addAll(db.queryForList("select foto from emprendulce.producto_fotos where producto_id = :id order by orden",
+            todas.addAll(db.queryForList("select foto from archivos.producto_fotos where producto_id = :id order by orden",
                     new MapSqlParameterSource("id", id), String.class));
         } catch (org.springframework.dao.DataAccessException e) {
             log.warn("No se pudieron leer las fotos de más del producto {} (¿falta el archivo 21 en la base?): {}", id, e.getMostSpecificCause().getMessage());
@@ -175,7 +175,7 @@ public class CatalogoRepositorio {
         // 1. Promedio y total
         Object[] resumen = db.queryForObject("""
                 select coalesce(round(avg(estrellas)::numeric, 1), 0) promedio, count(*) total
-                from emprendulce.resenas where producto_id = :id and estado = 'publicada'""", p,
+                from catalogo.resenas where producto_id = :id and estado = 'publicada'""", p,
                 (r, i) -> new Object[] {r.getDouble("promedio"), r.getInt("total")});
         double promedio = (double) resumen[0];
         int total = (int) resumen[1];
@@ -183,7 +183,7 @@ public class CatalogoRepositorio {
         var dia = DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.of("es", "CL"));   // igual que en el perfil
         List<Resena> ultimas = db.query("""
                 select r.id::text id, r.estrellas, r.texto, split_part(u.nombre, ' ', 1) autora, r.creado_en, u.avatar->>'avatar' avatar, u.avatar->>'colores' colores, r.respuesta
-                from emprendulce.resenas r join emprendulce.usuarios u on u.id = r.clienta_id
+                from catalogo.resenas r join usuarios.usuarios u on u.id = r.clienta_id
                 where r.producto_id = :id and r.estado = 'publicada'
                 order by r.creado_en desc""" + " limit " + RESENAS_POR_PRODUCTO, p,
                 (r, i) -> new Resena(r.getString("id"), r.getInt("estrellas"), r.getString("texto"), r.getString("autora"),
@@ -201,9 +201,9 @@ public class CatalogoRepositorio {
                 .addValue("maximo", MISMA_PASTELERIA_MAXIMO);
         // (los textos van unidos con un espacio al inicio: los bloques de texto de Java no guardan los espacios de las puntas)
         return db.query(SELECT_TARJETA + " " + """
-                and pr.pasteleria_id = (select pasteleria_id from emprendulce.productos where id = :id) and pr.id <> :id"""
+                and pr.pasteleria_id = (select pasteleria_id from catalogo.productos where id = :id) and pr.id <> :id"""
                 + GROUP_TARJETA + " " + """
-                order by (select count(*) from emprendulce.resenas re where re.producto_id = pr.id and re.estado = 'publicada') desc,
+                order by (select count(*) from catalogo.resenas re where re.producto_id = pr.id and re.estado = 'publicada') desc,
                           pr.creado_en desc limit :maximo""", p, this::tarjeta);
     }
 
@@ -218,8 +218,8 @@ public class CatalogoRepositorio {
         var p = new MapSqlParameterSource("id", id).addValue("hayPunto", false).addValue("lat", 0.0).addValue("lng", 0.0)
                 .addValue("limite", t + 1).addValue("desde", pg * t);
         List<TarjetaProducto> lista = db.query(SELECT_TARJETA + " " + """
-                and pr.categoria_id = (select categoria_id from emprendulce.productos where id = :id)
-                and pr.pasteleria_id <> (select pasteleria_id from emprendulce.productos where id = :id)"""
+                and pr.categoria_id = (select categoria_id from catalogo.productos where id = :id)
+                and pr.pasteleria_id <> (select pasteleria_id from catalogo.productos where id = :id)"""
                 + GROUP_TARJETA + " " + """
                 order by pa.promedio_estrellas desc, pa.total_resenas desc, pr.id
                  limit :limite offset :desde""", p, this::tarjeta);
@@ -233,8 +233,8 @@ public class CatalogoRepositorio {
      */
     public Optional<DetalleProducto> detallePorSlugs(String pasteleria, String producto) {
         List<UUID> ids = db.query("""
-                select pr.id from emprendulce.productos pr
-                join emprendulce.pastelerias pa on pa.id = pr.pasteleria_id and pa.estado = 'activa'
+                select pr.id from catalogo.productos pr
+                join catalogo.pastelerias pa on pa.id = pr.pasteleria_id and pa.estado = 'activa'
                 where pa.slug = :pa and pr.slug = :pr and pr.visible and pr.eliminado_en is null""",
                 new MapSqlParameterSource("pa", pasteleria).addValue("pr", producto), (r, i) -> r.getObject("id", UUID.class));
         return ids.isEmpty() ? Optional.empty() : detalle(ids.get(0));
@@ -242,7 +242,7 @@ public class CatalogoRepositorio {
 
     /** Tamaños de un producto, del más barato al más caro. */
     public List<Tamano> tamanos(UUID producto) {
-        return db.query("select id, nombre, porciones, precio from emprendulce.tamanos_producto where producto_id = :id order by precio",
+        return db.query("select id, nombre, porciones, precio from catalogo.tamanos_producto where producto_id = :id order by precio",
                 new MapSqlParameterSource("id", producto),
                 (r, i) -> new Tamano(r.getString("id"), r.getString("nombre"), (Integer) r.getObject("porciones"), r.getInt("precio")));
     }
@@ -250,8 +250,8 @@ public class CatalogoRepositorio {
     /** Alérgenos de un producto. */
     public List<Alergeno> alergenosDe(UUID producto) {
         return db.query("""
-                select a.id, a.nombre from emprendulce.producto_alergenos pa
-                join emprendulce.alergenos a on a.id = pa.alergeno_id where pa.producto_id = :id order by a.id""",
+                select a.id, a.nombre from catalogo.producto_alergenos pa
+                join catalogo.alergenos a on a.id = pa.alergeno_id where pa.producto_id = :id order by a.id""",
                 new MapSqlParameterSource("id", producto), (r, i) -> new Alergeno(r.getInt("id"), r.getString("nombre")));
     }
 
@@ -260,7 +260,7 @@ public class CatalogoRepositorio {
         var p = new MapSqlParameterSource("slug", slug);
         var filas = db.query("""
                 select pa.*, ST_Y(pa.ubicacion::geometry) lat, ST_X(pa.ubicacion::geometry) lng, u.avatar->>'avatar' avatar_chef, u.avatar->>'colores' colores_chef
-                from emprendulce.pastelerias pa left join emprendulce.usuarios u on u.id = pa.usuario_id
+                from catalogo.pastelerias pa left join usuarios.usuarios u on u.id = pa.usuario_id
                 where pa.slug = :slug and pa.estado = 'activa'""", p, (r, i) -> r.getObject("id", UUID.class) == null ? null : new Object[] {
                 r.getObject("id", UUID.class), r.getString("nombre"), r.getString("historia"), r.getString("foto_chef"),
                 r.getString("foto_local"), r.getString("tema"), r.getString("direccion"), r.getString("comuna"),
@@ -273,13 +273,13 @@ public class CatalogoRepositorio {
         UUID id = (UUID) f[0];
         var pid = new MapSqlParameterSource("id", id).addValue("lat", 0.0).addValue("lng", 0.0).addValue("hayPunto", false);
 
-        List<Horario> horarios = db.query("select dia, to_char(abre, 'HH24:MI') abre, to_char(cierra, 'HH24:MI') cierra from emprendulce.horarios where pasteleria_id = :id order by dia",
+        List<Horario> horarios = db.query("select dia, to_char(abre, 'HH24:MI') abre, to_char(cierra, 'HH24:MI') cierra from catalogo.horarios where pasteleria_id = :id order by dia",
                 pid, (r, i) -> new Horario(r.getInt("dia"), r.getString("abre"), r.getString("cierra")));
         List<TarjetaProducto> productos = db.query(SELECT_TARJETA + " and pa.id = :id" + GROUP_TARJETA + " order by pr.creado_en desc", pid, this::tarjeta);
         DateTimeFormatter dia = DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.of("es", "CL"));
         List<Resena> resenas = db.query("""
                 select r.id::text id, r.estrellas, r.texto, split_part(u.nombre, ' ', 1) autora, r.creado_en, u.avatar->>'avatar' avatar, u.avatar->>'colores' colores, r.respuesta
-                from emprendulce.resenas r join emprendulce.usuarios u on u.id = r.clienta_id
+                from catalogo.resenas r join usuarios.usuarios u on u.id = r.clienta_id
                 where r.pasteleria_id = :id and r.estado = 'publicada' order by r.creado_en desc limit 5""",
                 pid, (r, i) -> new Resena(r.getString("id"), r.getInt("estrellas"), r.getString("texto"), r.getString("autora"),
                         r.getObject("creado_en", java.time.OffsetDateTime.class).format(dia), avatar(r.getString("avatar")),
@@ -337,8 +337,8 @@ public class CatalogoRepositorio {
                        coalesce(pa.foto_local, pa.foto_chef) foto,
                        ST_Y(pa.ubicacion::geometry) lat, ST_X(pa.ubicacion::geometry) lng,
                        %s distancia,
-                       (select count(*) from emprendulce.productos pr where pr.pasteleria_id = pa.id and pr.visible and pr.eliminado_en is null) productos
-                from emprendulce.pastelerias pa where pa.estado = 'activa' %s
+                       (select count(*) from catalogo.productos pr where pr.pasteleria_id = pa.id and pr.visible and pr.eliminado_en is null) productos
+                from catalogo.pastelerias pa where pa.estado = 'activa' %s
                 order by %s""".formatted(
                 hayPunto ? "round((ST_Distance(pa.ubicacion, ST_MakePoint(:lng, :lat)::geography) / 1000)::numeric, 1)" : "null::numeric",
                 hayPunto ? "and ST_DWithin(pa.ubicacion, ST_MakePoint(:lng, :lat)::geography, :metros)" : "",
@@ -372,14 +372,14 @@ public class CatalogoRepositorio {
                 select pa.id::text id, pa.nombre, pa.slug, coalesce(pa.foto_local, pa.foto_chef) foto, pa.direccion, pa.comuna,
                        pa.verificada, pa.promedio_estrellas, pa.total_resenas, pa.nivel,
                        case when :hayPunto then round((ST_Distance(pa.ubicacion, ST_MakePoint(:lng, :lat)::geography) / 1000)::numeric, 1) end distancia,
-                       (select count(*) from emprendulce.resenas re where re.pasteleria_id = pa.id and re.estado = 'publicada'
+                       (select count(*) from catalogo.resenas re where re.pasteleria_id = pa.id and re.estado = 'publicada'
                           and re.estrellas >= 4 and re.creado_en > now() - interval '30 days') puntaje,
-                       (select count(*) from emprendulce.productos pr where pr.pasteleria_id = pa.id
+                       (select count(*) from catalogo.productos pr where pr.pasteleria_id = pa.id
                           and pr.visible and pr.eliminado_en is null) productos
-                from emprendulce.pastelerias pa
+                from catalogo.pastelerias pa
                 where pa.estado = 'activa'
                   and (not :hayPunto or ST_DWithin(pa.ubicacion, ST_MakePoint(:lng, :lat)::geography, :metros))
-                  and exists (select 1 from emprendulce.productos pr where pr.pasteleria_id = pa.id and pr.visible and pr.eliminado_en is null)
+                  and exists (select 1 from catalogo.productos pr where pr.pasteleria_id = pa.id and pr.visible and pr.eliminado_en is null)
                 order by case when :hayPunto then ST_Distance(pa.ubicacion, ST_MakePoint(:lng, :lat)::geography) end,
                          pa.promedio_estrellas desc, pa.nombre
                 limit :maximo""", p, (r, i) -> new Fila(r.getString("id"), new Vitrina(r.getString("nombre"), r.getString("slug"),
@@ -404,7 +404,7 @@ public class CatalogoRepositorio {
                 select * from (
                   select x.*, row_number() over (partition by x.pa_id order by x.resenas desc, x.creado_en desc) n
                   from (""" + SELECT_TARJETA.replace("select pr.id,", "select pa.id::text pa_id, " +
-                        "(select count(*) from emprendulce.resenas re where re.producto_id = pr.id and re.estado = 'publicada') resenas, pr.id,")
+                        "(select count(*) from catalogo.resenas re where re.producto_id = pr.id and re.estado = 'publicada') resenas, pr.id,")
                         + " and pa.id in (:ids)" + GROUP_TARJETA + """
                   ) x
                 ) y where n <= :porVitrina order by pa_id, n""", p,
@@ -430,7 +430,7 @@ public class CatalogoRepositorio {
                 select v.id, v.titulo, v.descripcion, v.precio_original, v.precio, v.disponibles, v.retiro_hasta, v.nivel,
                        round((ST_Distance(v.ubicacion, ST_MakePoint(:lng, :lat)::geography) / 1000)::numeric, 1) distancia,
                        v.pasteleria, pa.slug
-                from emprendulce.v_packs_vigentes v join emprendulce.pastelerias pa on pa.id = v.pasteleria_id
+                from merma.v_packs_vigentes v join catalogo.pastelerias pa on pa.id = v.pasteleria_id
                 where ST_DWithin(v.ubicacion, ST_MakePoint(:lng, :lat)::geography, :metros)
                 order by distancia""", p,
                 (r, i) -> new Pack(r.getString("id"), r.getString("titulo"), r.getString("descripcion"), r.getInt("precio_original"),
@@ -444,10 +444,10 @@ public class CatalogoRepositorio {
                    min(t.precio) precio_desde, pa.nombre pa_nombre, pa.slug pa_slug, pa.verificada,
                    pa.promedio_estrellas, pa.total_resenas, pa.nivel,
                    case when :hayPunto then round((ST_Distance(pa.ubicacion, ST_MakePoint(:lng, :lat)::geography) / 1000)::numeric, 1) end distancia
-            from emprendulce.productos pr
-            join emprendulce.pastelerias pa on pa.id = pr.pasteleria_id and pa.estado = 'activa'
-            join emprendulce.categorias c on c.id = pr.categoria_id
-            join emprendulce.tamanos_producto t on t.producto_id = pr.id
+            from catalogo.productos pr
+            join catalogo.pastelerias pa on pa.id = pr.pasteleria_id and pa.estado = 'activa'
+            join catalogo.categorias c on c.id = pr.categoria_id
+            join catalogo.tamanos_producto t on t.producto_id = pr.id
             where pr.visible and pr.eliminado_en is null""";
     private static final String GROUP_TARJETA = " group by pr.id, c.id, pa.id";
 
@@ -459,14 +459,14 @@ public class CatalogoRepositorio {
     /** Mis favoritos como tarjetas: solo productos visibles de pastelerías activas, los más nuevos primero. */
     public List<TarjetaProducto> favoritos(UUID usuario) {
         var p = new MapSqlParameterSource("u", usuario).addValue("lat", 0.0).addValue("lng", 0.0).addValue("hayPunto", false);
-        return db.query(SELECT_TARJETA + " and pr.id in (select f.producto_id from emprendulce.favoritos f where f.usuario_id = :u)"
-                + GROUP_TARJETA + " order by (select f.creado_en from emprendulce.favoritos f where f.usuario_id = :u and f.producto_id = pr.id) desc",
+        return db.query(SELECT_TARJETA + " and pr.id in (select f.producto_id from catalogo.favoritos f where f.usuario_id = :u)"
+                + GROUP_TARJETA + " order by (select f.creado_en from catalogo.favoritos f where f.usuario_id = :u and f.producto_id = pr.id) desc",
                 p, this::tarjeta);
     }
 
     /** Los ids de mis favoritos (para los corazones). */
     public List<String> idsFavoritos(UUID usuario) {
-        return db.queryForList("select producto_id::text from emprendulce.favoritos where usuario_id = :u", Map.of("u", usuario), String.class);
+        return db.queryForList("select producto_id::text from catalogo.favoritos where usuario_id = :u", Map.of("u", usuario), String.class);
     }
 
     /**
@@ -476,20 +476,20 @@ public class CatalogoRepositorio {
      */
     public void agregarFavorito(UUID usuario, UUID producto) {
         Integer existe = db.queryForObject("""
-                select count(*) from emprendulce.productos pr join emprendulce.pastelerias pa on pa.id = pr.pasteleria_id and pa.estado = 'activa'
+                select count(*) from catalogo.productos pr join catalogo.pastelerias pa on pa.id = pr.pasteleria_id and pa.estado = 'activa'
                 where pr.id = :p and pr.visible and pr.eliminado_en is null""", Map.of("p", producto), Integer.class);
         if (existe == null || existe == 0) throw new cl.emprendulce.catalogo.comun.ErrorNegocio(org.springframework.http.HttpStatus.NOT_FOUND, "Ese producto no existe.");
-        Integer cuantos = db.queryForObject("select count(*) from emprendulce.favoritos where usuario_id = :u", Map.of("u", usuario), Integer.class);
+        Integer cuantos = db.queryForObject("select count(*) from catalogo.favoritos where usuario_id = :u", Map.of("u", usuario), Integer.class);
         if (cuantos != null && cuantos >= MAXIMO_FAVORITOS) {
             throw new cl.emprendulce.catalogo.comun.ErrorNegocio(org.springframework.http.HttpStatus.BAD_REQUEST, "Puedes tener hasta 200 favoritos.");
         }
-        db.update("insert into emprendulce.favoritos (usuario_id, producto_id) values (:u, :p) on conflict do nothing",
+        db.update("insert into catalogo.favoritos (usuario_id, producto_id) values (:u, :p) on conflict do nothing",
                 new MapSqlParameterSource("u", usuario).addValue("p", producto));
     }
 
     /** Quita un favorito (si no estaba, no pasa nada). */
     public void quitarFavorito(UUID usuario, UUID producto) {
-        db.update("delete from emprendulce.favoritos where usuario_id = :u and producto_id = :p", new MapSqlParameterSource("u", usuario).addValue("p", producto));
+        db.update("delete from catalogo.favoritos where usuario_id = :u and producto_id = :p", new MapSqlParameterSource("u", usuario).addValue("p", producto));
     }
 
     /** Convierte una fila en tarjeta de producto. */

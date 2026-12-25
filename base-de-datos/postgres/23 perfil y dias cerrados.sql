@@ -5,7 +5,7 @@
    - Días cerrados: vacaciones o feriados (de una fecha a otra); ese día no se pueden pedir cosas.
    Se puede correr más de una vez.
    ===================================================================== */
-SET search_path TO emprendulce, public;
+SET search_path TO catalogo, emprendulce, usuarios, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, public;   -- vale antes y después del archivo 30 (un esquema por servicio)
 
 -- 1. Columnas nuevas de la pastelería
 ALTER TABLE pastelerias ADD COLUMN IF NOT EXISTS instagram     VARCHAR(30);

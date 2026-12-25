@@ -53,8 +53,8 @@ class FlujoDosPasosTest {
     @BeforeAll
     static void limpiar(@Autowired StringRedisTemplate r, @Autowired JdbcTemplate d) {
         r.getConnectionFactory().getConnection().serverCommands().flushDb();
-        d.update("delete from emprendulce.sesiones_dispositivo");
-        d.update("delete from emprendulce.usuarios where firebase_uid like 'fb-prueba-%'");
+        d.update("delete from usuarios.sesiones_dispositivo");
+        d.update("delete from usuarios.usuarios where firebase_uid like 'fb-prueba-%'");
     }
 
     String ultimoCodigo() {
@@ -121,7 +121,7 @@ class FlujoDosPasosTest {
            .andExpect(header().string("Set-Cookie", org.hamcrest.Matchers.containsString("HttpOnly")))
            .andReturn();
         cookieDispositivo = r.getResponse().getCookie("ed_disp").getValue();
-        assertThat(db.queryForObject("select dispositivo from emprendulce.sesiones_dispositivo", String.class)).isEqualTo("Chrome en Windows");
+        assertThat(db.queryForObject("select dispositivo from usuarios.sesiones_dispositivo", String.class)).isEqualTo("Chrome en Windows");
         // Un solo uso: el mismo código ya no sirve
         mvc.perform(post("/usuarios/dos-pasos/verificar").with(ROSA).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"codigo\":\"123456\"}"))
@@ -287,12 +287,12 @@ class FlujoDosPasosTest {
         // Andrea es clienta con una sesión abierta (marca "directo")
         mvc.perform(post("/usuarios/sesion").with(token("fb-andrea-004", 30, "andrea@gmail.com"))).andExpect(jsonPath("$.pideCodigo").value(false));
         assertThat(redis.hasKey("ed:2fa:ok:fb-andrea-004:30")).isTrue();
-        String andrea = db.queryForObject("select id::text from emprendulce.usuarios where firebase_uid = 'fb-andrea-004'", String.class);
+        String andrea = db.queryForObject("select id::text from usuarios.usuarios where firebase_uid = 'fb-andrea-004'", String.class);
         // Llega el evento de Postulaciones
         consumidor.procesar("{\"tipo\":\"POSTULACION_APROBADA\",\"postulacion\":\"PO-1\",\"usuarioId\":\"" + andrea
                 + "\",\"pasteleriaId\":\"00000000-0000-0000-0000-0000000000e9\"}");
         // Ahora es pastelería, con su pastelería, dos pasos activos (trigger) y sin la sesión de clienta
-        var u = db.queryForMap("select rol::text rol, pasteleria_id::text pa, dos_pasos_activa from emprendulce.usuarios where id = ?::uuid", andrea);
+        var u = db.queryForMap("select rol::text rol, pasteleria_id::text pa, dos_pasos_activa from usuarios.usuarios where id = ?::uuid", andrea);
         assertThat(u.get("rol")).isEqualTo("pasteleria");
         assertThat(u.get("pa")).isEqualTo("00000000-0000-0000-0000-0000000000e9");
         assertThat(u.get("dos_pasos_activa")).isEqualTo(true);
@@ -301,13 +301,13 @@ class FlujoDosPasosTest {
         // Si vuelve a entrar, ahora le pide el código
         mvc.perform(post("/usuarios/sesion").with(token("fb-andrea-004", 31, "andrea@gmail.com"))).andExpect(jsonPath("$.pideCodigo").value(true));
         // Lo deja como estaba para las demás pruebas
-        db.update("update emprendulce.usuarios set rol = 'cliente', dos_pasos_activa = false, pasteleria_id = null where id = ?::uuid", andrea);
+        db.update("update usuarios.usuarios set rol = 'cliente', dos_pasos_activa = false, pasteleria_id = null where id = ?::uuid", andrea);
     }
 
     @AfterAll
     static void borrar(@Autowired JdbcTemplate d, @Autowired StringRedisTemplate r) {
-        d.update("delete from emprendulce.sesiones_dispositivo");
-        d.update("delete from emprendulce.usuarios where firebase_uid like 'fb-prueba-%'");
+        d.update("delete from usuarios.sesiones_dispositivo");
+        d.update("delete from usuarios.usuarios where firebase_uid like 'fb-prueba-%'");
         r.getConnectionFactory().getConnection().serverCommands().flushDb();
     }
 }

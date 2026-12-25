@@ -64,12 +64,12 @@ public class Fotos {
         soloPasteleria(p);
         // 1. ¿El producto es suyo?
         List<String> antes = db.queryForList(
-                "select coalesce(foto, '') from emprendulce.productos where id = :id and pasteleria_id = :pa and eliminado_en is null",
+                "select coalesce(foto, '') from catalogo.productos where id = :id and pasteleria_id = :pa and eliminado_en is null",
                 Map.of("id", productoId, "pa", p.pasteleriaId()), String.class);
         if (antes.isEmpty()) throw new ErrorNegocio(HttpStatus.NOT_FOUND, "Ese producto no existe.");
         // 2 y 3
         String nueva = guardar("productos", p.pasteleriaId(), Webp.revisarYLimpiar(datos).bytes());
-        db.update("update emprendulce.productos set foto = :f, actualizado_en = now() where id = :id",
+        db.update("update catalogo.productos set foto = :f, actualizado_en = now() where id = :id",
                 Map.of("f", nueva, "id", productoId));
         borrarArchivo(antes.get(0));
         return nueva;
@@ -86,13 +86,13 @@ public class Fotos {
         String antes = bloquearProducto(p, productoId);
         List<Map<String, Object>> otras = fotosDe(productoId);
         if (otras.isEmpty()) {
-            db.update("update emprendulce.productos set foto = null, actualizado_en = now() where id = :id", Map.of("id", productoId));
+            db.update("update catalogo.productos set foto = null, actualizado_en = now() where id = :id", Map.of("id", productoId));
         } else {
             // La primera de las de más pasa a principal y sale de la galería
             Map<String, Object> primera = otras.get(0);
-            db.update("update emprendulce.productos set foto = :f, actualizado_en = now() where id = :id",
+            db.update("update catalogo.productos set foto = :f, actualizado_en = now() where id = :id",
                     Map.of("f", primera.get("foto"), "id", productoId));
-            db.update("delete from emprendulce.producto_fotos where id = :id", Map.of("id", primera.get("id")));
+            db.update("delete from archivos.producto_fotos where id = :id", Map.of("id", primera.get("id")));
             renumerar(productoId);
         }
         borrarArchivo(antes);
@@ -109,7 +109,7 @@ public class Fotos {
     public Map<String, Object> galeria(Persona p, UUID productoId) {
         soloPasteleria(p);
         List<String> principal = db.queryForList(
-                "select coalesce(foto, '') from emprendulce.productos where id = :id and pasteleria_id = :pa and eliminado_en is null",
+                "select coalesce(foto, '') from catalogo.productos where id = :id and pasteleria_id = :pa and eliminado_en is null",
                 Map.of("id", productoId, "pa", p.pasteleriaId()), String.class);
         if (principal.isEmpty()) throw new ErrorNegocio(HttpStatus.NOT_FOUND, "Ese producto no existe.");
         String foto = principal.get(0);
@@ -132,9 +132,9 @@ public class Fotos {
         }
         String nueva = guardar("productos", p.pasteleriaId(), Webp.revisarYLimpiar(datos).bytes());
         if (principal.isEmpty()) {
-            db.update("update emprendulce.productos set foto = :f, actualizado_en = now() where id = :id", Map.of("f", nueva, "id", productoId));
+            db.update("update catalogo.productos set foto = :f, actualizado_en = now() where id = :id", Map.of("f", nueva, "id", productoId));
         } else {
-            db.update("insert into emprendulce.producto_fotos (producto_id, foto, orden) values (:id, :f, :o)",
+            db.update("insert into archivos.producto_fotos (producto_id, foto, orden) values (:id, :f, :o)",
                     Map.of("id", productoId, "f", nueva, "o", otras.size() + 1));
         }
         return galeria(p, productoId);
@@ -146,7 +146,7 @@ public class Fotos {
         soloPasteleria(p);
         bloquearProducto(p, productoId);
         String foto = fotoDeLaGaleria(productoId, fotoId);
-        db.update("delete from emprendulce.producto_fotos where id = :id", Map.of("id", fotoId));
+        db.update("delete from archivos.producto_fotos where id = :id", Map.of("id", fotoId));
         renumerar(productoId);
         borrarArchivo(foto);
         return galeria(p, productoId);
@@ -166,7 +166,7 @@ public class Fotos {
             throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Manda todas las fotos del producto, cada una una vez.");
         }
         for (int i = 0; i < pedidas.size(); i++) {
-            db.update("update emprendulce.producto_fotos set orden = :o where id = :id and producto_id = :p",
+            db.update("update archivos.producto_fotos set orden = :o where id = :id and producto_id = :p",
                     Map.of("o", i + 1, "id", UUID.fromString(pedidas.get(i)), "p", productoId));
         }
         return galeria(p, productoId);
@@ -181,12 +181,12 @@ public class Fotos {
         soloPasteleria(p);
         String principal = bloquearProducto(p, productoId);
         String elegida = fotoDeLaGaleria(productoId, fotoId);
-        db.update("update emprendulce.productos set foto = :f, actualizado_en = now() where id = :id", Map.of("f", elegida, "id", productoId));
+        db.update("update catalogo.productos set foto = :f, actualizado_en = now() where id = :id", Map.of("f", elegida, "id", productoId));
         if (principal.isEmpty()) {
-            db.update("delete from emprendulce.producto_fotos where id = :id", Map.of("id", fotoId));
+            db.update("delete from archivos.producto_fotos where id = :id", Map.of("id", fotoId));
             renumerar(productoId);
         } else {
-            db.update("update emprendulce.producto_fotos set foto = :f where id = :id", Map.of("f", principal, "id", fotoId));
+            db.update("update archivos.producto_fotos set foto = :f where id = :id", Map.of("f", principal, "id", fotoId));
         }
         return galeria(p, productoId);
     }
@@ -197,7 +197,7 @@ public class Fotos {
      */
     private String bloquearProducto(Persona p, UUID productoId) {
         List<String> fila = db.queryForList("""
-                select coalesce(foto, '') from emprendulce.productos
+                select coalesce(foto, '') from catalogo.productos
                 where id = :id and pasteleria_id = :pa and eliminado_en is null for update""",
                 Map.of("id", productoId, "pa", p.pasteleriaId()), String.class);
         if (fila.isEmpty()) throw new ErrorNegocio(HttpStatus.NOT_FOUND, "Ese producto no existe.");
@@ -206,13 +206,13 @@ public class Fotos {
 
     /** Las fotos de más de un producto, en orden: [{ id, foto, orden }]. */
     private List<Map<String, Object>> fotosDe(UUID productoId) {
-        return db.queryForList("select id, foto, orden from emprendulce.producto_fotos where producto_id = :id order by orden",
+        return db.queryForList("select id, foto, orden from archivos.producto_fotos where producto_id = :id order by orden",
                 Map.of("id", productoId));
     }
 
     /** La dirección de una foto de la galería de ESE producto (si es de otro producto, "no existe"). */
     private String fotoDeLaGaleria(UUID productoId, UUID fotoId) {
-        List<String> f = db.queryForList("select foto from emprendulce.producto_fotos where id = :id and producto_id = :p",
+        List<String> f = db.queryForList("select foto from archivos.producto_fotos where id = :id and producto_id = :p",
                 Map.of("id", fotoId, "p", productoId), String.class);
         if (f.isEmpty()) throw new ErrorNegocio(HttpStatus.NOT_FOUND, "Esa foto no existe.");
         return f.get(0);
@@ -221,8 +221,8 @@ public class Fotos {
     /** Vuelve a numerar las fotos de más 1, 2, 3... sin huecos (después de borrar o sacar una). */
     private void renumerar(UUID productoId) {
         db.update("""
-                update emprendulce.producto_fotos f set orden = n.nuevo
-                from (select id, row_number() over (order by orden) nuevo from emprendulce.producto_fotos where producto_id = :p) n
+                update archivos.producto_fotos f set orden = n.nuevo
+                from (select id, row_number() over (order by orden) nuevo from archivos.producto_fotos where producto_id = :p) n
                 where f.id = n.id""", Map.of("p", productoId));
     }
 
@@ -230,10 +230,10 @@ public class Fotos {
     public String fotoPasteleria(Persona p, String tipo, byte[] datos) {
         soloPasteleria(p);
         String columna = columna(tipo);
-        String antes = db.queryForObject("select coalesce(" + columna + ", '') from emprendulce.pastelerias where id = :pa",
+        String antes = db.queryForObject("select coalesce(" + columna + ", '') from catalogo.pastelerias where id = :pa",
                 Map.of("pa", p.pasteleriaId()), String.class);
         String nueva = guardar("pastelerias", p.pasteleriaId(), Webp.revisarYLimpiar(datos).bytes());
-        db.update("update emprendulce.pastelerias set " + columna + " = :f where id = :pa", Map.of("f", nueva, "pa", p.pasteleriaId()));
+        db.update("update catalogo.pastelerias set " + columna + " = :f where id = :pa", Map.of("f", nueva, "pa", p.pasteleriaId()));
         borrarArchivo(antes);
         return nueva;
     }
@@ -242,9 +242,9 @@ public class Fotos {
     public void quitarFotoPasteleria(Persona p, String tipo) {
         soloPasteleria(p);
         String columna = columna(tipo);
-        String antes = db.queryForObject("select coalesce(" + columna + ", '') from emprendulce.pastelerias where id = :pa",
+        String antes = db.queryForObject("select coalesce(" + columna + ", '') from catalogo.pastelerias where id = :pa",
                 Map.of("pa", p.pasteleriaId()), String.class);
-        db.update("update emprendulce.pastelerias set " + columna + " = null where id = :pa", Map.of("pa", p.pasteleriaId()));
+        db.update("update catalogo.pastelerias set " + columna + " = null where id = :pa", Map.of("pa", p.pasteleriaId()));
         borrarArchivo(antes);
     }
 

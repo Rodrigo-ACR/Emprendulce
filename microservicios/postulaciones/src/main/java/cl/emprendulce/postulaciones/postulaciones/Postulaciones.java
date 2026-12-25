@@ -54,7 +54,7 @@ public class Postulaciones {
     public Aviso postular(Persona p, Formularios.NuevaPostulacion f) {
         // 1. Quién postula
         if (!"cliente".equals(p.rol())) throw new ErrorNegocio(HttpStatus.FORBIDDEN, "Tu cuenta ya es de una pastelería o de administración.");
-        Integer abiertas = db.queryForObject("select count(*) from emprendulce.postulaciones where usuario_id = :u and estado in ('recibida', 'en_revision')",
+        Integer abiertas = db.queryForObject("select count(*) from postulaciones.postulaciones where usuario_id = :u and estado in ('recibida', 'en_revision')",
                 Map.of("u", p.id()), Integer.class);
         if (abiertas != null && abiertas > 0) throw new ErrorNegocio(HttpStatus.CONFLICT, "Ya tienes una postulación en revisión. Te avisaremos por correo.");
 
@@ -63,7 +63,7 @@ public class Postulaciones {
         String rut = Rut.limpiar(f.rut());
         // El RUT está cifrado en la base: se compara su huella
         String huella = cifrado.huella(rut);
-        Integer usado = db.queryForObject("select count(*) from emprendulce.pastelerias where rut_huella = :h", Map.of("h", huella), Integer.class);
+        Integer usado = db.queryForObject("select count(*) from catalogo.pastelerias where rut_huella = :h", Map.of("h", huella), Integer.class);
         if (usado != null && usado > 0) throw new ErrorNegocio(HttpStatus.CONFLICT, "Ese RUT ya tiene una pastelería en Emprendulce.");
 
         // 3. Archivos: solo rutas de su propia carpeta, con nombre al azar y la extensión que corresponde
@@ -76,7 +76,7 @@ public class Postulaciones {
 
         // 4. Guardar
         var fila = db.queryForMap("""
-                insert into emprendulce.postulaciones (usuario_id, nombre_pasteleria, rut, rut_huella, comuna, descripcion, resolucion_sanitaria,
+                insert into postulaciones.postulaciones (usuario_id, nombre_pasteleria, rut, rut_huella, comuna, descripcion, resolucion_sanitaria,
                                                        telefono, direccion, fotos, foto_local)
                 values (:u, :nombre, :rut, :huella, :comuna, :desc, :res, :tel, :dir, cast(:fotos as jsonb), :local)
                 returning id, numero""",
@@ -94,7 +94,7 @@ public class Postulaciones {
     public Map<String, Object> mia(Persona p) {
         var filas = db.queryForList("""
                 select po.numero, po.nombre_pasteleria, po.estado::text estado, po.motivo_rechazo, po.creado_en, po.revisada_en, pa.slug
-                from emprendulce.postulaciones po left join emprendulce.pastelerias pa on pa.postulacion_id = po.id
+                from postulaciones.postulaciones po left join catalogo.pastelerias pa on pa.postulacion_id = po.id
                 where po.usuario_id = :u order by po.creado_en desc limit 1""", Map.of("u", p.id()));
         if (filas.isEmpty()) return Map.of();
         Map<String, Object> m = new LinkedHashMap<>(filas.get(0));
@@ -111,8 +111,8 @@ public class Postulaciones {
                 select po.id, po.numero, po.nombre_pasteleria, po.rut, po.comuna, po.direccion, po.telefono, po.descripcion,
                        po.fotos::text fotos, po.foto_local, po.resolucion_sanitaria, po.estado::text estado, po.motivo_rechazo,
                        po.creado_en, po.revisada_en, u.nombre duena, u.correo::text correo,
-                       (select count(*) from emprendulce.postulaciones o where o.usuario_id = po.usuario_id and o.estado = 'rechazada' and o.id <> po.id) rechazos_previos
-                from emprendulce.postulaciones po join emprendulce.usuarios u on u.id = po.usuario_id
+                       (select count(*) from postulaciones.postulaciones o where o.usuario_id = po.usuario_id and o.estado = 'rechazada' and o.id <> po.id) rechazos_previos
+                from postulaciones.postulaciones po join usuarios.usuarios u on u.id = po.usuario_id
                 where (:pend and po.estado in ('recibida', 'en_revision')) or (not :pend and po.estado in ('aprobada', 'rechazada'))
                 order by case when :pend then po.creado_en end asc, po.revisada_en desc nulls last limit 50""",
                 Map.of("pend", pendientes));
@@ -125,7 +125,7 @@ public class Postulaciones {
             m.put("fotos", json.readValue((String) f.get("fotos"), List.class));
             salida.add(m);
         }
-        Integer cuantas = db.queryForObject("select count(*) from emprendulce.postulaciones where estado in ('recibida', 'en_revision')", Map.of(), Integer.class);
+        Integer cuantas = db.queryForObject("select count(*) from postulaciones.postulaciones where estado in ('recibida', 'en_revision')", Map.of(), Integer.class);
         return Map.of("postulaciones", salida, "pendientes", cuantas == null ? 0 : cuantas);
     }
 
@@ -140,7 +140,7 @@ public class Postulaciones {
         var filas = db.queryForList("""
                 select po.id, po.numero, po.usuario_id, po.nombre_pasteleria, po.rut, po.rut_huella, po.comuna, po.direccion, po.descripcion,
                        po.estado::text estado, u.nombre, u.correo::text correo
-                from emprendulce.postulaciones po join emprendulce.usuarios u on u.id = po.usuario_id
+                from postulaciones.postulaciones po join usuarios.usuarios u on u.id = po.usuario_id
                 where po.id = :id for update of po""", Map.of("id", id));
         if (filas.isEmpty()) throw new ErrorNegocio(HttpStatus.NOT_FOUND, "Esa postulación no existe.");
         var po = filas.get(0);
@@ -154,7 +154,7 @@ public class Postulaciones {
         if (!d.aprobar()) {
             String motivo = d.motivo() == null ? "" : d.motivo().replaceAll("<[^>]*>", "").strip();
             if (motivo.length() < 10) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Escribe el motivo del rechazo (le llega por correo a la postulante).");
-            db.update("update emprendulce.postulaciones set estado = 'rechazada', motivo_rechazo = :m, revisada_por = :a where id = :id",
+            db.update("update postulaciones.postulaciones set estado = 'rechazada', motivo_rechazo = :m, revisada_por = :a where id = :id",
                     Map.of("m", motivo, "a", admin.id(), "id", id));
             return new Aviso("POSTULACION_RECHAZADA", numero, Map.of("correo", po.get("correo"), "nombre", po.get("nombre"),
                     "pasteleria", nombre, "motivo", motivo));
@@ -165,7 +165,7 @@ public class Postulaciones {
         Geocodificador.Punto punto = geo.ubicar(direccion, (String) po.get("comuna"));
         String slug = slugUnico(nombre);
         UUID pasteleria = db.queryForObject("""
-                insert into emprendulce.pastelerias (usuario_id, postulacion_id, nombre, slug, rut, rut_huella, historia, direccion, comuna, ubicacion)
+                insert into catalogo.pastelerias (usuario_id, postulacion_id, nombre, slug, rut, rut_huella, historia, direccion, comuna, ubicacion)
                 values (:u, :po, :nombre, :slug, :rut, :huella, :historia, :dir, :comuna, ST_MakePoint(:lng, :lat)::geography)
                 returning id""",
                 new MapSqlParameterSource("u", po.get("usuario_id")).addValue("po", id).addValue("nombre", nombre).addValue("slug", slug)
@@ -175,7 +175,7 @@ public class Postulaciones {
                         .addValue("historia", po.get("descripcion"))
                         .addValue("dir", direccion.isBlank() ? po.get("comuna") : direccion).addValue("comuna", po.get("comuna"))
                         .addValue("lat", punto.lat()).addValue("lng", punto.lng()), UUID.class);
-        db.update("update emprendulce.postulaciones set estado = 'aprobada', revisada_por = :a where id = :id", Map.of("a", admin.id(), "id", id));
+        db.update("update postulaciones.postulaciones set estado = 'aprobada', revisada_por = :a where id = :id", Map.of("a", admin.id(), "id", id));
         // El cambio de rol a pastelería ya no se hace aquí: lo hace Usuarios (dueño de esa tabla) al recibir
         // el evento POSTULACION_APROBADA, que lleva usuarioId y pasteleriaId. Usuarios también corta
         // las sesiones de clienta, para que el panel pida el código (auditoría, hallazgo 5).
@@ -197,7 +197,7 @@ public class Postulaciones {
         if (base.length() > 80) base = base.substring(0, 80);
         if (base.isEmpty()) base = "pasteleria";
         String slug = base;
-        for (int i = 2; db.queryForObject("select count(*) from emprendulce.pastelerias where slug = :s", Map.of("s", slug), Integer.class) > 0; i++) {
+        for (int i = 2; db.queryForObject("select count(*) from catalogo.pastelerias where slug = :s", Map.of("s", slug), Integer.class) > 0; i++) {
             slug = base + "-" + i;
         }
         return slug;

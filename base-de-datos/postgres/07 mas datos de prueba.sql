@@ -3,7 +3,7 @@
    Tres pastelerías más, sus productos y reseñas, para que la web
    tenga qué mostrar. Correr después del 05. No correr en producción.
    ===================================================================== */
-SET search_path TO emprendulce, public;
+SET search_path TO emprendulce, usuarios, catalogo, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, public;
 
 -- ---------- Dueñas de las pastelerías nuevas ----------
 -- (el trigger les activa la verificación en dos pasos)

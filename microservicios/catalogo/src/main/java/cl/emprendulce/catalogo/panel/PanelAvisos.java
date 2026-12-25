@@ -36,16 +36,16 @@ public class PanelAvisos {
                 select count(*) filter (where visible and foto is null) productos_sin_foto,
                        count(*) filter (where not visible) productos_ocultos,
                        count(*) filter (where visible) productos_visibles
-                from emprendulce.productos where pasteleria_id = :pa and eliminado_en is null""", p));
+                from catalogo.productos where pasteleria_id = :pa and eliminado_en is null""", p));
         // 2. Reseñas
         r.put("resenas_sin_responder", db.queryForObject("""
-                select count(*) from emprendulce.resenas where pasteleria_id = :pa and estado = 'publicada' and respuesta is null""", p, Integer.class));
+                select count(*) from catalogo.resenas where pasteleria_id = :pa and estado = 'publicada' and respuesta is null""", p, Integer.class));
         // 3 y 4. La tienda
         Map<String, Object> t = db.queryForMap("""
                 select pausada, nombre, historia is null or historia = '' sin_historia, foto_chef is null sin_foto_chef, foto_local is null sin_foto_local,
                        instagram is null and whatsapp is null sin_contacto,
-                       not exists (select 1 from emprendulce.horarios h where h.pasteleria_id = pa.id) sin_horarios
-                from emprendulce.pastelerias pa where id = :pa""", p);
+                       not exists (select 1 from catalogo.horarios h where h.pasteleria_id = pa.id) sin_horarios
+                from catalogo.pastelerias pa where id = :pa""", p);
         r.put("nombre", t.get("nombre"));
         r.put("pausada", t.get("pausada"));
         List<String> falta = new java.util.ArrayList<>();
@@ -56,7 +56,7 @@ public class PanelAvisos {
         if (Boolean.TRUE.equals(t.get("sin_contacto"))) falta.add("Instagram o WhatsApp");
         r.put("perfil_falta", falta);
         List<Map<String, Object>> cerrado = db.queryForList("""
-                select desde::text desde, hasta::text hasta, motivo from emprendulce.dias_cerrados
+                select desde::text desde, hasta::text hasta, motivo from catalogo.dias_cerrados
                 where pasteleria_id = :pa and hasta >= (now() at time zone 'America/Santiago')::date order by desde limit 1""", p);
         r.put("proximo_cerrado", cerrado.isEmpty() ? null : cerrado.get(0));
         return r;

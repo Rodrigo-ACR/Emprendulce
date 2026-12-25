@@ -42,9 +42,9 @@ public class Cifras {
 
         // 1. Ventas del mes y del mes anterior
         Map<String, Object> mes = db.queryForMap("select coalesce(sum(pe.total), 0) ventas, coalesce(sum(pe.comision), 0) comision, count(*) pedidos "
-                + "from emprendulce.pedidos pe where " + VENTA + " and pe.creado_en >= " + inicio("month"), Map.of());
+                + "from pedidos.pedidos pe where " + VENTA + " and pe.creado_en >= " + inicio("month"), Map.of());
         Map<String, Object> antes = db.queryForMap("select coalesce(sum(pe.total), 0) ventas, coalesce(sum(pe.comision), 0) comision "
-                + "from emprendulce.pedidos pe where " + VENTA + " and pe.creado_en >= " + inicio("month") + " - interval '1 month' "
+                + "from pedidos.pedidos pe where " + VENTA + " and pe.creado_en >= " + inicio("month") + " - interval '1 month' "
                 + "and pe.creado_en < " + inicio("month"), Map.of());
         long ventas = num(mes.get("ventas")), ventasAntes = num(antes.get("ventas"));
         salida.put("ventasMes", ventas);
@@ -54,11 +54,11 @@ public class Cifras {
 
         // 2. Pastelerías y bandejas pendientes
         Map<String, Object> pa = db.queryForMap("select count(*) filter (where estado = 'activa') activas, "
-                + "count(*) filter (where estado = 'activa' and creado_en >= " + inicio("month") + ") nuevas from emprendulce.pastelerias", Map.of());
+                + "count(*) filter (where estado = 'activa' and creado_en >= " + inicio("month") + ") nuevas from catalogo.pastelerias", Map.of());
         salida.put("pasteleriasActivas", num(pa.get("activas")));
         salida.put("pasteleriasNuevas", num(pa.get("nuevas")));
-        long postulaciones = num(db.queryForObject("select count(*) from emprendulce.postulaciones where estado in ('recibida', 'en_revision')", Map.of(), Long.class));
-        long reportadas = num(db.queryForObject("select count(*) from emprendulce.resenas where reportada_en is not null and estado = 'publicada'", Map.of(), Long.class));
+        long postulaciones = num(db.queryForObject("select count(*) from postulaciones.postulaciones where estado in ('recibida', 'en_revision')", Map.of(), Long.class));
+        long reportadas = num(db.queryForObject("select count(*) from catalogo.resenas where reportada_en is not null and estado = 'publicada'", Map.of(), Long.class));
         salida.put("postulacionesPendientes", postulaciones);
         salida.put("resenasReportadas", reportadas);
 
@@ -68,7 +68,7 @@ public class Cifras {
                   select generate_series(date_trunc('week', now() at time zone 'America/Santiago') - interval '5 weeks',
                                          date_trunc('week', now() at time zone 'America/Santiago'), interval '1 week') semana)
                 select to_char(s.semana, 'DD-MM') semana, coalesce(sum(pe.total), 0) ventas
-                from semanas s left join emprendulce.pedidos pe
+                from semanas s left join pedidos.pedidos pe
                   on date_trunc('week', pe.creado_en at time zone 'America/Santiago') = s.semana
                  and pe.estado not in ('pendiente_pago', 'cancelado')
                 group by s.semana order by s.semana""", Map.of()));
@@ -76,12 +76,12 @@ public class Cifras {
         // 4. Reclamos de los últimos 30 días
         List<Map<String, Object>> reclamos = db.queryForList("""
                 select pa.nombre, pa.slug,
-                       (select count(*) from emprendulce.pedidos pe
+                       (select count(*) from pedidos.pedidos pe
                          where pe.pasteleria_id = pa.id and pe.estado = 'cancelado' and pe.creado_en > now() - interval '30 days'
-                           and exists (select 1 from emprendulce.pedido_estados h where h.pedido_id = pe.id and h.estado = 'pagado')) rechazados,
-                       (select count(*) from emprendulce.resenas r
+                           and exists (select 1 from pedidos.pedido_estados h where h.pedido_id = pe.id and h.estado = 'pagado')) rechazados,
+                       (select count(*) from catalogo.resenas r
                          where r.pasteleria_id = pa.id and r.estrellas <= 2 and r.estado = 'publicada' and r.creado_en > now() - interval '30 days') malas
-                from emprendulce.pastelerias pa where pa.estado <> 'suspendida'""", Map.of());
+                from catalogo.pastelerias pa where pa.estado <> 'suspendida'""", Map.of());
         List<Map<String, Object>> top = new ArrayList<>();
         for (Map<String, Object> r : reclamos) {
             long rech = num(r.get("rechazados")), malas = num(r.get("malas"));
@@ -96,7 +96,7 @@ public class Cifras {
         Map<String, Object> merma = db.queryForMap("""
                 select coalesce(sum(kg_estimados * (cantidad - disponibles)) filter (where retiro_desde >= %1$s), 0) kg,
                        coalesce(sum(kg_estimados * (cantidad - disponibles)) filter (where retiro_desde >= %1$s - interval '1 month' and retiro_desde < %1$s), 0) kg_antes
-                from emprendulce.packs_merma""".formatted(inicio("month")), Map.of());
+                from merma.packs_merma""".formatted(inicio("month")), Map.of());
         double kg = ((Number) merma.get("kg")).doubleValue(), kgAntes = ((Number) merma.get("kg_antes")).doubleValue();
         salida.put("kgSalvados", Math.round(kg * 10) / 10.0);
         salida.put("variacionKg", kgAntes == 0 ? null : Math.round((kg - kgAntes) * 100 / kgAntes));
@@ -135,15 +135,15 @@ public class Cifras {
         List<Map<String, Object>> filas = db.queryForList("""
                 select pa.nombre, pa.slug, count(pe.id) pedidos, coalesce(sum(pe.subtotal), 0) ventas, coalesce(sum(pe.comision), 0) comision,
                        coalesce(sum(pe.subtotal - pe.comision + pe.despacho), 0) a_pagar
-                from emprendulce.pastelerias pa
-                left join emprendulce.pedidos pe on pe.pasteleria_id = pa.id and %s and pe.creado_en >= %s
+                from catalogo.pastelerias pa
+                left join pedidos.pedidos pe on pe.pasteleria_id = pa.id and %s and pe.creado_en >= %s
                 group by pa.id having count(pe.id) > 0 order by ventas desc""".formatted(VENTA, desde), Map.of());
         List<Map<String, Object>> categorias = db.queryForList("""
                 select coalesce(ca.nombre, 'Packs sorpresa') categoria, sum(pi.cantidad * pi.precio_unitario) ventas
-                from emprendulce.pedido_items pi
-                join emprendulce.pedidos pe on pe.id = pi.pedido_id
-                left join emprendulce.productos pr on pr.id = pi.producto_id
-                left join emprendulce.categorias ca on ca.id = pr.categoria_id
+                from pedidos.pedido_items pi
+                join pedidos.pedidos pe on pe.id = pi.pedido_id
+                left join catalogo.productos pr on pr.id = pi.producto_id
+                left join catalogo.categorias ca on ca.id = pr.categoria_id
                 where %s and pe.creado_en >= %s
                 group by 1 order by 2 desc""".formatted(VENTA, desde), Map.of());
         long total = categorias.stream().mapToLong(c -> num(c.get("ventas"))).sum();

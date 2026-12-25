@@ -45,24 +45,24 @@ public class Pagos {
     @Transactional
     public Webpay.Inicio iniciar(Persona p, String codigo) {
         var filas = db.queryForList("""
-                select id, total, estado::text estado from emprendulce.pedidos where codigo = :c and clienta_id = :u for update""",
+                select id, total, estado::text estado from pedidos.pedidos where codigo = :c and clienta_id = :u for update""",
                 new MapSqlParameterSource("c", codigo).addValue("u", p.id()));
         if (filas.isEmpty()) throw new ErrorNegocio(HttpStatus.NOT_FOUND, "Ese pedido no existe.");
         if (!"pendiente_pago".equals(filas.get(0).get("estado"))) throw new ErrorNegocio(HttpStatus.CONFLICT, "Ese pedido ya fue pagado o cancelado.");
         int total = ((Number) filas.get(0).get("total")).intValue();
         // Si un pago anterior está "por_confirmar" (Transbank no respondió), no se deja pagar de nuevo
         // hasta saber cómo quedó: podría estar cobrado
-        Integer porConfirmar = db.queryForObject("select count(*) from emprendulce.pagos where pedido_id = :pe and estado = 'por_confirmar'",
+        Integer porConfirmar = db.queryForObject("select count(*) from pedidos.pagos where pedido_id = :pe and estado = 'por_confirmar'",
                 Map.of("pe", filas.get(0).get("id")), Integer.class);
         if (porConfirmar != null && porConfirmar > 0) {
             throw new ErrorNegocio(HttpStatus.CONFLICT, "Estamos confirmando tu pago anterior con el banco. Espera unos minutos antes de intentar de nuevo.");
         }
         // Si quedó abierto un pago anterior (otra pestaña), se invalida: si después lo completan,
         // terminar lo rechaza sin confirmarlo y Transbank lo reversa solo (hallazgo 1 de la auditoría).
-        db.update("update emprendulce.pagos set estado = 'rechazado' where pedido_id = :pe and estado = 'iniciado'",
+        db.update("update pedidos.pagos set estado = 'rechazado' where pedido_id = :pe and estado = 'iniciado'",
                 Map.of("pe", filas.get(0).get("id")));
         Webpay.Inicio inicio = webpay.crear(codigo, codigo.replace("ED-", "s"), total, apiPublica + "/api/pagos/webpay/retorno");
-        db.update("insert into emprendulce.pagos (pedido_id, proveedor, token_proveedor, estado, monto) values (:pe, 'webpay', :t, 'iniciado', :m)",
+        db.update("insert into pedidos.pagos (pedido_id, proveedor, token_proveedor, estado, monto) values (:pe, 'webpay', :t, 'iniciado', :m)",
                 new MapSqlParameterSource("pe", filas.get(0).get("id")).addValue("t", inicio.token()).addValue("m", total));
         return inicio;
     }
@@ -84,7 +84,7 @@ public class Pagos {
     public Fin terminar(String token, boolean aprobarSimulado) {
         var filas = db.queryForList("""
                 select g.id, g.monto, g.estado::text estado, pe.codigo, pe.estado::text estado_pedido
-                from emprendulce.pagos g join emprendulce.pedidos pe on pe.id = g.pedido_id
+                from pedidos.pagos g join pedidos.pedidos pe on pe.id = g.pedido_id
                 where g.token_proveedor = :t for update of g, pe""", Map.of("t", token));
         if (filas.isEmpty()) throw new ErrorNegocio(HttpStatus.NOT_FOUND, "Ese pago no existe.");
         var g = filas.get(0);
@@ -106,7 +106,7 @@ public class Pagos {
         } catch (Exception e) {
             log.error("Webpay no respondió al confirmar el pago del pedido {}: {}", codigo, e.getMessage());
             db.update("""
-                    update emprendulce.pagos set estado = 'por_confirmar', ultimo_error = left(:err, 300),
+                    update pedidos.pagos set estado = 'por_confirmar', ultimo_error = left(:err, 300),
                            revisar_en = now() + interval '1 minute' where id = :id""",
                     new MapSqlParameterSource("err", String.valueOf(e.getMessage())).addValue("id", g.get("id")));
             return new Fin(codigo, "por_confirmar");
@@ -129,7 +129,7 @@ public class Pagos {
 
     /** Cambia el estado de un pago y guarda el motivo (si hay). */
     private void marcar(Object id, String estado, String motivo) {
-        db.update("update emprendulce.pagos set estado = cast(:e as emprendulce.estado_pago), ultimo_error = :m, revisar_en = null where id = :id",
+        db.update("update pedidos.pagos set estado = cast(:e as pedidos.estado_pago), ultimo_error = :m, revisar_en = null where id = :id",
                 new MapSqlParameterSource("e", estado).addValue("m", motivo).addValue("id", id));
     }
 
@@ -144,7 +144,7 @@ public class Pagos {
     public void conciliar(Object pagoId) {
         var filas = db.queryForList("""
                 select g.id, g.token_proveedor, g.monto, g.intentos, pe.codigo, pe.estado::text estado_pedido
-                from emprendulce.pagos g join emprendulce.pedidos pe on pe.id = g.pedido_id
+                from pedidos.pagos g join pedidos.pedidos pe on pe.id = g.pedido_id
                 where g.id = :id and g.estado = 'por_confirmar' for update of g, pe skip locked""", Map.of("id", pagoId));
         if (filas.isEmpty()) return;
         var g = filas.get(0);
@@ -164,7 +164,7 @@ public class Pagos {
             } else if (autorizado) {
                 // Se cobró, pero el pedido ya no espera pago: hay que devolver la plata
                 marcar(g.get("id"), "reembolso_pendiente", "Cobrado con el pedido ya cancelado o pagado");
-                db.update("update emprendulce.pagos set revisar_en = now() where id = :id", Map.of("id", g.get("id")));
+                db.update("update pedidos.pagos set revisar_en = now() where id = :id", Map.of("id", g.get("id")));
                 log.warn("Pago del pedido {} autorizado con el pedido ya no pendiente: queda para reembolso", codigo);
             } else {
                 marcar(g.get("id"), "rechazado", "Transbank: " + e.status());
@@ -180,10 +180,10 @@ public class Pagos {
     @Transactional
     public Fin anular(String token) {
         var filas = db.queryForList("""
-                select g.id, pe.codigo from emprendulce.pagos g join emprendulce.pedidos pe on pe.id = g.pedido_id
+                select g.id, pe.codigo from pedidos.pagos g join pedidos.pedidos pe on pe.id = g.pedido_id
                 where g.token_proveedor = :t and g.estado = 'iniciado'""", Map.of("t", token));
         if (filas.isEmpty()) return new Fin(null, "anulado");
-        db.update("update emprendulce.pagos set estado = 'rechazado' where id = :id", Map.of("id", filas.get(0).get("id")));
+        db.update("update pedidos.pagos set estado = 'rechazado' where id = :id", Map.of("id", filas.get(0).get("id")));
         return new Fin((String) filas.get(0).get("codigo"), "anulado");
     }
 
@@ -191,7 +191,7 @@ public class Pagos {
     public Fin simulado(Persona p, String token, boolean aprobar) {
         if (!webpay.simulado() || !token.startsWith("sim-")) throw new ErrorNegocio(HttpStatus.NOT_FOUND, "Ese pago no existe.");
         Integer n = db.queryForObject("""
-                select count(*) from emprendulce.pagos g join emprendulce.pedidos pe on pe.id = g.pedido_id
+                select count(*) from pedidos.pagos g join pedidos.pedidos pe on pe.id = g.pedido_id
                 where g.token_proveedor = :t and pe.clienta_id = :u""", new MapSqlParameterSource("t", token).addValue("u", p.id()), Integer.class);
         if (n == null || n == 0) throw new ErrorNegocio(HttpStatus.NOT_FOUND, "Ese pago no existe.");
         return terminar(token, aprobar);
@@ -200,8 +200,8 @@ public class Pagos {
     /** Datos del pago simulado para mostrarlos en la página de prueba (monto y pedido). */
     public Map<String, Object> verSimulado(Persona p, String token) {
         List<Map<String, Object>> f = db.queryForList("""
-                select pe.codigo, g.monto, pa.nombre pasteleria from emprendulce.pagos g join emprendulce.pedidos pe on pe.id = g.pedido_id
-                join emprendulce.pastelerias pa on pa.id = pe.pasteleria_id
+                select pe.codigo, g.monto, pa.nombre pasteleria from pedidos.pagos g join pedidos.pedidos pe on pe.id = g.pedido_id
+                join catalogo.pastelerias pa on pa.id = pe.pasteleria_id
                 where g.token_proveedor = :t and pe.clienta_id = :u and g.estado = 'iniciado'""",
                 new MapSqlParameterSource("t", token).addValue("u", p.id()));
         if (f.isEmpty()) throw new ErrorNegocio(HttpStatus.NOT_FOUND, "Ese pago no existe o ya terminó.");
@@ -216,11 +216,11 @@ public class Pagos {
     @Transactional
     public void reembolsar(String codigo) {
         db.update("""
-                update emprendulce.pagos g set estado = 'reembolso_pendiente', revisar_en = now()
-                from emprendulce.pedidos pe where pe.id = g.pedido_id and pe.codigo = :c and g.estado = 'aprobado'""",
+                update pedidos.pagos g set estado = 'reembolso_pendiente', revisar_en = now()
+                from pedidos.pedidos pe where pe.id = g.pedido_id and pe.codigo = :c and g.estado = 'aprobado'""",
                 Map.of("c", codigo));
         List<Object> ids = db.queryForList("""
-                select g.id from emprendulce.pagos g join emprendulce.pedidos pe on pe.id = g.pedido_id
+                select g.id from pedidos.pagos g join pedidos.pedidos pe on pe.id = g.pedido_id
                 where pe.codigo = :c and g.estado = 'reembolso_pendiente'""", Map.of("c", codigo), Object.class);
         for (Object id : ids) devolver(id);
     }
@@ -233,7 +233,7 @@ public class Pagos {
     public void devolver(Object pagoId) {
         var filas = db.queryForList("""
                 select g.id, g.token_proveedor, g.monto, g.intentos, pe.codigo
-                from emprendulce.pagos g join emprendulce.pedidos pe on pe.id = g.pedido_id
+                from pedidos.pagos g join pedidos.pedidos pe on pe.id = g.pedido_id
                 where g.id = :id and g.estado = 'reembolso_pendiente' for update of g skip locked""", Map.of("id", pagoId));
         if (filas.isEmpty()) return;
         var g = filas.get(0);
@@ -256,7 +256,7 @@ public class Pagos {
         int n = intentos + 1;
         long minutos = Math.min(60, 1L << Math.min(n - 1, 6));
         db.update("""
-                update emprendulce.pagos set intentos = :n, ultimo_error = left(:err, 300),
+                update pedidos.pagos set intentos = :n, ultimo_error = left(:err, 300),
                        revisar_en = case when :n >= 24 then null else now() + make_interval(mins => :min) end
                 where id = :id""",
                 new MapSqlParameterSource("n", n).addValue("err", String.valueOf(e.getMessage()))

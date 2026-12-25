@@ -4,7 +4,7 @@
    y al final la deshace (ROLLBACK), así la base queda igual.
    Correr después del 05. Cada paso imprime lo que pasó (NOTICE).
    ===================================================================== */
-SET search_path TO emprendulce, public;
+SET search_path TO emprendulce, usuarios, catalogo, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, public;
 BEGIN;
 SET LOCAL emprendulce.usuario = '00000000-0000-0000-0000-000000000002';
 

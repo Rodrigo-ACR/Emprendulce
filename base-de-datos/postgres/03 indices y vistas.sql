@@ -2,7 +2,7 @@
    EMPRENDULCE, archivo 03: índices y vistas
    Los índices hacen rápidas las búsquedas que más se usan.
    ===================================================================== */
-SET search_path TO emprendulce, public;
+SET search_path TO emprendulce, usuarios, catalogo, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, public;
 
 -- Solo una dirección principal por usuario
 CREATE UNIQUE INDEX una_direccion_principal ON direcciones (usuario_id) WHERE principal;

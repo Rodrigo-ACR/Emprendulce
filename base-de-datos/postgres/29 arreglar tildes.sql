@@ -7,7 +7,7 @@
    Correr con "docker compose cp" + "psql -f" (así este archivo no se daña también).
    Se puede correr más de una vez.
    ===================================================================== */
-SET search_path TO emprendulce, public;
+SET search_path TO emprendulce, usuarios, catalogo, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, public;   -- vale antes y después del archivo 30 (un esquema por servicio)
 
 -- 1. Pares (texto dañado, texto correcto), sacados de los archivos de datos de prueba
 BEGIN;
@@ -296,99 +296,99 @@ DECLARE
     n INT;
     total INT := 0;
 BEGIN
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'emprendulce' AND table_name = 'resenas' AND column_name = 'texto') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'resenas' AND column_name = 'texto') THEN
         UPDATE resenas x SET texto = a.bueno FROM arreglo a WHERE x.texto = a.malo;
         GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'emprendulce' AND table_name = 'resenas' AND column_name = 'respuesta') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'resenas' AND column_name = 'respuesta') THEN
         UPDATE resenas x SET respuesta = a.bueno FROM arreglo a WHERE x.respuesta = a.malo;
         GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'emprendulce' AND table_name = 'usuarios' AND column_name = 'nombre') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'usuarios' AND column_name = 'nombre') THEN
         UPDATE usuarios x SET nombre = a.bueno FROM arreglo a WHERE x.nombre = a.malo;
         GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'emprendulce' AND table_name = 'productos' AND column_name = 'nombre') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'productos' AND column_name = 'nombre') THEN
         UPDATE productos x SET nombre = a.bueno FROM arreglo a WHERE x.nombre = a.malo;
         GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'emprendulce' AND table_name = 'productos' AND column_name = 'descripcion') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'productos' AND column_name = 'descripcion') THEN
         UPDATE productos x SET descripcion = a.bueno FROM arreglo a WHERE x.descripcion = a.malo;
         GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'emprendulce' AND table_name = 'tamanos_producto' AND column_name = 'nombre') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'tamanos_producto' AND column_name = 'nombre') THEN
         UPDATE tamanos_producto x SET nombre = a.bueno FROM arreglo a WHERE x.nombre = a.malo;
         GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'emprendulce' AND table_name = 'pastelerias' AND column_name = 'nombre') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'pastelerias' AND column_name = 'nombre') THEN
         UPDATE pastelerias x SET nombre = a.bueno FROM arreglo a WHERE x.nombre = a.malo;
         GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'emprendulce' AND table_name = 'pastelerias' AND column_name = 'historia') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'pastelerias' AND column_name = 'historia') THEN
         UPDATE pastelerias x SET historia = a.bueno FROM arreglo a WHERE x.historia = a.malo;
         GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'emprendulce' AND table_name = 'pastelerias' AND column_name = 'direccion') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'pastelerias' AND column_name = 'direccion') THEN
         UPDATE pastelerias x SET direccion = a.bueno FROM arreglo a WHERE x.direccion = a.malo;
         GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'emprendulce' AND table_name = 'pastelerias' AND column_name = 'comuna') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'pastelerias' AND column_name = 'comuna') THEN
         UPDATE pastelerias x SET comuna = a.bueno FROM arreglo a WHERE x.comuna = a.malo;
         GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'emprendulce' AND table_name = 'pastelerias' AND column_name = 'mensaje_pausa') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'pastelerias' AND column_name = 'mensaje_pausa') THEN
         UPDATE pastelerias x SET mensaje_pausa = a.bueno FROM arreglo a WHERE x.mensaje_pausa = a.malo;
         GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'emprendulce' AND table_name = 'packs_merma' AND column_name = 'titulo') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'packs_merma' AND column_name = 'titulo') THEN
         UPDATE packs_merma x SET titulo = a.bueno FROM arreglo a WHERE x.titulo = a.malo;
         GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'emprendulce' AND table_name = 'packs_merma' AND column_name = 'descripcion') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'packs_merma' AND column_name = 'descripcion') THEN
         UPDATE packs_merma x SET descripcion = a.bueno FROM arreglo a WHERE x.descripcion = a.malo;
         GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'emprendulce' AND table_name = 'direcciones' AND column_name = 'alias') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'direcciones' AND column_name = 'alias') THEN
         UPDATE direcciones x SET alias = a.bueno FROM arreglo a WHERE x.alias = a.malo;
         GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'emprendulce' AND table_name = 'direcciones' AND column_name = 'comuna') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'direcciones' AND column_name = 'comuna') THEN
         UPDATE direcciones x SET comuna = a.bueno FROM arreglo a WHERE x.comuna = a.malo;
         GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'emprendulce' AND table_name = 'postulaciones' AND column_name = 'nombre_pasteleria') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'postulaciones' AND column_name = 'nombre_pasteleria') THEN
         UPDATE postulaciones x SET nombre_pasteleria = a.bueno FROM arreglo a WHERE x.nombre_pasteleria = a.malo;
         GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'emprendulce' AND table_name = 'postulaciones' AND column_name = 'descripcion') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'postulaciones' AND column_name = 'descripcion') THEN
         UPDATE postulaciones x SET descripcion = a.bueno FROM arreglo a WHERE x.descripcion = a.malo;
         GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'emprendulce' AND table_name = 'postulaciones' AND column_name = 'direccion') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'postulaciones' AND column_name = 'direccion') THEN
         UPDATE postulaciones x SET direccion = a.bueno FROM arreglo a WHERE x.direccion = a.malo;
         GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'emprendulce' AND table_name = 'postulaciones' AND column_name = 'comuna') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'postulaciones' AND column_name = 'comuna') THEN
         UPDATE postulaciones x SET comuna = a.bueno FROM arreglo a WHERE x.comuna = a.malo;
         GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'emprendulce' AND table_name = 'dias_cerrados' AND column_name = 'motivo') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'dias_cerrados' AND column_name = 'motivo') THEN
         UPDATE dias_cerrados x SET motivo = a.bueno FROM arreglo a WHERE x.motivo = a.malo;
         GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'emprendulce' AND table_name = 'pedidos' AND column_name = 'nota') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'pedidos' AND column_name = 'nota') THEN
         UPDATE pedidos x SET nota = a.bueno FROM arreglo a WHERE x.nota = a.malo;
         GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'emprendulce' AND table_name = 'pedido_items' AND column_name = 'nombre') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'pedido_items' AND column_name = 'nombre') THEN
         UPDATE pedido_items x SET nombre = a.bueno FROM arreglo a WHERE x.nombre = a.malo;
         GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'emprendulce' AND table_name = 'categorias' AND column_name = 'nombre') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'categorias' AND column_name = 'nombre') THEN
         UPDATE categorias x SET nombre = a.bueno FROM arreglo a WHERE x.nombre = a.malo;
         GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
     END IF;
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'emprendulce' AND table_name = 'alergenos' AND column_name = 'nombre') THEN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'alergenos' AND column_name = 'nombre') THEN
         UPDATE alergenos x SET nombre = a.bueno FROM arreglo a WHERE x.nombre = a.malo;
         GET DIAGNOSTICS n = ROW_COUNT; total := total + n;
     END IF;

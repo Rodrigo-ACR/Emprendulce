@@ -6,7 +6,7 @@
    estarán en bases distintas y la relación se mantiene con eventos de Kafka.
    Se puede correr sobre una base que ya existe.
    ===================================================================== */
-SET search_path TO emprendulce, public;
+SET search_path TO emprendulce, usuarios, catalogo, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, public;   -- vale antes y después del archivo 30 (un esquema por servicio)
 SET client_min_messages = warning;
 
 ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS pasteleria_id UUID;

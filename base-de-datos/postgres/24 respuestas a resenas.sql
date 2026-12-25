@@ -4,7 +4,7 @@
    - Catálogo puede escribir solo la respuesta y su fecha (nada más de la reseña).
    Se puede correr más de una vez.
    ===================================================================== */
-SET search_path TO emprendulce, public;
+SET search_path TO emprendulce, usuarios, catalogo, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, public;   -- vale antes y después del archivo 30 (un esquema por servicio)
 
 ALTER TABLE resenas ADD COLUMN IF NOT EXISTS respondida_en TIMESTAMPTZ;
 

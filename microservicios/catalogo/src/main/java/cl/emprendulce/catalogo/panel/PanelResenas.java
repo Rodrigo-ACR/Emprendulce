@@ -48,15 +48,15 @@ public class PanelResenas {
         // 1. Resumen: cuántas hay, cuántas faltan por responder y el promedio
         Object[] r = db.queryForObject("""
                 select count(*) total, count(*) filter (where respuesta is null) sin, coalesce(round(avg(estrellas)::numeric, 1), 0) promedio
-                from emprendulce.resenas where pasteleria_id = :pa and estado = 'publicada'""", params,
+                from catalogo.resenas where pasteleria_id = :pa and estado = 'publicada'""", params,
                 (rs, i) -> new Object[] {rs.getInt("total"), rs.getInt("sin"), rs.getDouble("promedio")});
         // 2. La página (se pide una de más para saber si hay otra página)
         List<ResenaPanel> filas = db.query("""
                 select r.id::text id, r.estrellas, r.texto, split_part(u.nombre, ' ', 1) autora, u.avatar->>'avatar' avatar,
                        u.avatar->>'colores' colores, pr.nombre producto, r.creado_en, r.respuesta, r.respondida_en
-                from emprendulce.resenas r
-                join emprendulce.usuarios u on u.id = r.clienta_id
-                left join emprendulce.productos pr on pr.id = r.producto_id
+                from catalogo.resenas r
+                join usuarios.usuarios u on u.id = r.clienta_id
+                left join catalogo.productos pr on pr.id = r.producto_id
                 where r.pasteleria_id = :pa and r.estado = 'publicada'""" + (soloSin ? " and r.respuesta is null" : "")
                 + " order by r.creado_en desc limit :limite offset :desde", params,
                 (rs, i) -> new ResenaPanel(rs.getString("id"), rs.getInt("estrellas"), rs.getString("texto"), rs.getString("autora"),
@@ -80,7 +80,7 @@ public class PanelResenas {
         if (limpio.length() > MAXIMO) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "La respuesta puede tener hasta 600 letras.");
         if (!limpio.isEmpty() && limpio.length() < 2) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Escribe una respuesta un poco más larga.");
         int n = db.update("""
-                update emprendulce.resenas set respuesta = cast(:texto as varchar), respondida_en = case when cast(:texto as varchar) is null then null else now() end
+                update catalogo.resenas set respuesta = cast(:texto as varchar), respondida_en = case when cast(:texto as varchar) is null then null else now() end
                 where id = :id and pasteleria_id = :pa and estado = 'publicada'""",
                 new MapSqlParameterSource("texto", limpio.isEmpty() ? null : limpio).addValue("id", id).addValue("pa", pasteleria));
         if (n == 0) throw new ErrorNegocio(HttpStatus.NOT_FOUND, "Esa reseña no existe.");
@@ -92,9 +92,9 @@ public class PanelResenas {
         return db.queryForObject("""
                 select r.id::text id, r.estrellas, r.texto, split_part(u.nombre, ' ', 1) autora, u.avatar->>'avatar' avatar,
                        u.avatar->>'colores' colores, pr.nombre producto, r.creado_en, r.respuesta, r.respondida_en
-                from emprendulce.resenas r
-                join emprendulce.usuarios u on u.id = r.clienta_id
-                left join emprendulce.productos pr on pr.id = r.producto_id
+                from catalogo.resenas r
+                join usuarios.usuarios u on u.id = r.clienta_id
+                left join catalogo.productos pr on pr.id = r.producto_id
                 where r.id = :id and r.pasteleria_id = :pa""", new MapSqlParameterSource("id", id).addValue("pa", pasteleria),
                 (rs, i) -> new ResenaPanel(rs.getString("id"), rs.getInt("estrellas"), rs.getString("texto"), rs.getString("autora"),
                         cl.emprendulce.catalogo.publico.CatalogoRepositorio.avatar(rs.getString("avatar")),

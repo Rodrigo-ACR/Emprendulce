@@ -7,7 +7,7 @@
    Se puede correr más de una vez: si la pastelería ya tiene reseñas de estas cuentas, se la salta.
    Correr después del 24. No correr en producción.
    ===================================================================== */
-SET search_path TO emprendulce, public;
+SET search_path TO emprendulce, usuarios, catalogo, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, public;   -- vale antes y después del archivo 30 (un esquema por servicio)
 
 -- ---------- Cuentas de prueba (sin Firebase: no pueden iniciar sesión) ----------
 INSERT INTO usuarios (id, firebase_uid, rol, nombre, correo, telefono, avatar) VALUES

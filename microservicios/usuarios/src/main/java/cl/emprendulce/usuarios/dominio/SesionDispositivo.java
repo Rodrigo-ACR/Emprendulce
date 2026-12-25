@@ -4,7 +4,7 @@ import jakarta.persistence.*;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
-/** Tabla emprendulce.sesiones_dispositivo: dispositivos de confianza ("Confiar 30 días"). */
+/** Tabla usuarios.sesiones_dispositivo: dispositivos de confianza ("Confiar 30 días"). */
 @Entity
 @Table(name = "sesiones_dispositivo")
 public class SesionDispositivo {

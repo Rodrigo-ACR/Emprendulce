@@ -46,16 +46,16 @@ class MisDatosTest {
     @BeforeAll
     static void preparar(@Autowired JdbcTemplate d, @Autowired MockMvc m, @Autowired StringRedisTemplate r) throws Exception {
         borrar(d);
-        d.update("insert into emprendulce.usuarios (firebase_uid, rol, nombre, correo) values ('fb-prueba-paula', 'cliente', 'Paula Prueba', 'paula@prueba.cl')");
-        d.update("insert into emprendulce.usuarios (firebase_uid, rol, nombre, correo) values ('fb-prueba-olga', 'cliente', 'Olga Prueba', 'olga@prueba.cl')");
+        d.update("insert into usuarios.usuarios (firebase_uid, rol, nombre, correo) values ('fb-prueba-paula', 'cliente', 'Paula Prueba', 'paula@prueba.cl')");
+        d.update("insert into usuarios.usuarios (firebase_uid, rol, nombre, correo) values ('fb-prueba-olga', 'cliente', 'Olga Prueba', 'olga@prueba.cl')");
         m.perform(post("/usuarios/sesion").with(PAULA)).andExpect(jsonPath("$.pideCodigo").value(false));
         m.perform(post("/usuarios/sesion").with(OLGA)).andExpect(jsonPath("$.pideCodigo").value(false));
     }
 
     @AfterAll
     static void borrar(@Autowired JdbcTemplate d) {
-        d.update("delete from emprendulce.direcciones where usuario_id in (select id from emprendulce.usuarios where firebase_uid in ('fb-prueba-paula', 'fb-prueba-olga'))");
-        d.update("delete from emprendulce.usuarios where firebase_uid in ('fb-prueba-paula', 'fb-prueba-olga')");
+        d.update("delete from usuarios.direcciones where usuario_id in (select id from usuarios.usuarios where firebase_uid in ('fb-prueba-paula', 'fb-prueba-olga'))");
+        d.update("delete from usuarios.usuarios where firebase_uid in ('fb-prueba-paula', 'fb-prueba-olga')");
     }
 
     @Test @Order(1)
@@ -144,7 +144,7 @@ class MisDatosTest {
         mvc.perform(patch("/usuarios/yo/direcciones/" + casaDePaula + "/principal").with(OLGA)).andExpect(status().isNotFound());
         // La de Paula sigue igual
         // (en la base va cifrada: se compara descifrándola)
-        assertThat(cifrado.descifrar(db.queryForObject("select calle from emprendulce.direcciones where id = ?::uuid", String.class, casaDePaula)))
+        assertThat(cifrado.descifrar(db.queryForObject("select calle from usuarios.direcciones where id = ?::uuid", String.class, casaDePaula)))
                 .isEqualTo("Av. Concha y Toro");
     }
 
@@ -155,14 +155,14 @@ class MisDatosTest {
                 .content("{\"alias\":\"Casa\",\"calle\":\"Av. Concha y Toro\",\"numero\":\"2900\",\"comuna\":\"Puente Alto\",\"principal\":true}"))
            .andExpect(status().isOk()).andExpect(jsonPath("$.numero").value("2900")).andExpect(jsonPath("$.principal").value(true));
         assertThat(db.queryForObject("""
-                select count(*) from emprendulce.direcciones where principal and eliminado_en is null
-                and usuario_id = (select id from emprendulce.usuarios where firebase_uid = 'fb-prueba-paula')""", Integer.class)).isEqualTo(1);
+                select count(*) from usuarios.direcciones where principal and eliminado_en is null
+                and usuario_id = (select id from usuarios.usuarios where firebase_uid = 'fb-prueba-paula')""", Integer.class)).isEqualTo(1);
         // Borra la principal: se esconde (no se borra de verdad) y la otra pasa a ser la principal
         mvc.perform(delete("/usuarios/yo/direcciones/" + casaDePaula).with(PAULA)).andExpect(status().isNoContent());
         mvc.perform(get("/usuarios/yo/direcciones").with(PAULA))
            .andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].alias").value("Trabajo"))
            .andExpect(jsonPath("$[0].principal").value(true));
-        assertThat(db.queryForObject("select eliminado_en is not null from emprendulce.direcciones where id = ?::uuid", Boolean.class, casaDePaula)).isTrue();
+        assertThat(db.queryForObject("select eliminado_en is not null from usuarios.direcciones where id = ?::uuid", Boolean.class, casaDePaula)).isTrue();
         // Ya no se puede editar la borrada
         mvc.perform(put("/usuarios/yo/direcciones/" + casaDePaula).with(PAULA).contentType("application/json")
                 .content("{\"calle\":\"X\",\"numero\":\"1\",\"comuna\":\"Santiago\"}")).andExpect(status().isNotFound());
@@ -218,12 +218,12 @@ class MisDatosTest {
     @Test @Order(11)
     void rutTelefonoYDireccionesVanCifrados() throws Exception {
         // En la base: el RUT y el teléfono de Paula cifrados ("v1:...") y con huella; nunca el dato a la vista
-        var u = db.queryForMap("select rut, telefono, rut_huella from emprendulce.usuarios where firebase_uid = 'fb-prueba-paula'");
+        var u = db.queryForMap("select rut, telefono, rut_huella from usuarios.usuarios where firebase_uid = 'fb-prueba-paula'");
         assertThat((String) u.get("rut")).startsWith("v1:").doesNotContain("16234567");
         assertThat((String) u.get("telefono")).startsWith("v1:").doesNotContain("987654321");
         assertThat(((String) u.get("rut_huella")).strip()).hasSize(64);
         // Dos cifrados del mismo dato no se parecen (cada uno con su número al azar)
-        var otra = db.queryForObject("select calle from emprendulce.direcciones where usuario_id = (select id from emprendulce.usuarios where firebase_uid = 'fb-prueba-paula') limit 1", String.class);
+        var otra = db.queryForObject("select calle from usuarios.direcciones where usuario_id = (select id from usuarios.usuarios where firebase_uid = 'fb-prueba-paula') limit 1", String.class);
         assertThat(otra).startsWith("v1:");
         // Pero la API los entrega descifrados
         mvc.perform(get("/usuarios/yo/datos").with(PAULA)).andExpect(jsonPath("$.rut").value("16234567-2"));
@@ -233,10 +233,10 @@ class MisDatosTest {
     @Test @Order(12)
     void losDatosAntiguosSeCifranAlPartir(@Autowired cl.emprendulce.usuarios.comun.CifrarAntiguos cifrar) throws Exception {
         // Un dato antiguo sin cifrar (como los de antes del archivo 27)
-        db.update("update emprendulce.usuarios set rut = '11111111-1', rut_huella = null, telefono = '+56911112222' where firebase_uid = 'fb-prueba-olga'");
+        db.update("update usuarios.usuarios set rut = '11111111-1', rut_huella = null, telefono = '+56911112222' where firebase_uid = 'fb-prueba-olga'");
         mvc.perform(get("/usuarios/yo/datos").with(OLGA)).andExpect(jsonPath("$.rut").value("11111111-1"));   // se lee igual
         cifrar.run(null);
-        var u = db.queryForMap("select rut, telefono, rut_huella from emprendulce.usuarios where firebase_uid = 'fb-prueba-olga'");
+        var u = db.queryForMap("select rut, telefono, rut_huella from usuarios.usuarios where firebase_uid = 'fb-prueba-olga'");
         assertThat((String) u.get("rut")).startsWith("v1:");
         assertThat((String) u.get("telefono")).startsWith("v1:");
         assertThat(u.get("rut_huella")).isNotNull();

@@ -51,7 +51,7 @@ public class AjustesSitio {
      * 2. Si no está, copia el archivo antiguo del disco (si existe) y lo devuelve.
      */
     public byte[] leer(String clave) {
-        List<String> filas = db.queryForList("select valor::text from emprendulce.sitio_ajustes where clave = :c", Map.of("c", clave), String.class);
+        List<String> filas = db.queryForList("select valor::text from archivos.sitio_ajustes where clave = :c", Map.of("c", clave), String.class);
         if (!filas.isEmpty()) {
             String v = filas.get(0);
             return "null".equals(v) ? null : v.getBytes(StandardCharsets.UTF_8);
@@ -62,7 +62,7 @@ public class AjustesSitio {
     /** Guarda un ajuste (JSON). quien: el admin que lo cambió (para la auditoría), puede ser null. */
     public void guardar(String clave, byte[] valor, java.util.UUID quien) {
         db.update("""
-                insert into emprendulce.sitio_ajustes (clave, valor, actualizado_en, actualizado_por)
+                insert into archivos.sitio_ajustes (clave, valor, actualizado_en, actualizado_por)
                 values (:c, cast(:v as jsonb), now(), :q)
                 on conflict (clave) do update set valor = excluded.valor, actualizado_en = now(), actualizado_por = excluded.actualizado_por""",
                 new MapSqlParameterSource("c", clave).addValue("v", valor == null ? "null" : new String(valor, StandardCharsets.UTF_8)).addValue("q", quien));

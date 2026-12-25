@@ -12,6 +12,8 @@
 
 Los nombres de las tablas van en minúscula y sin tildes, como en el código.
 
+Cada tabla vive en el esquema de su microservicio (`usuarios`, `catalogo`, `archivos`, `pedidos`, `inventario`, `merma`, `postulaciones`, `miga`, `auditoria`). Así cada servicio escribe solo en lo suyo y los datos sensibles (RUT, teléfono, secreto de dos pasos) no los puede leer otro servicio. Las llaves foráneas entre esquemas siguen funcionando igual. El detalle de cada tabla con su esquema está en `1.Documentacion\Documentacion Bases de Datos\Emprendulce bases de datos.txt`.
+
 ### Usuarios (microservicio de usuarios)
 
 **usuarios**: toda persona con cuenta: clienta, pastelería o admin. La contraseña no se guarda aquí, la guarda Firebase Auth (plan Spark, gratis); aquí va el `firebase_uid`. Guarda el avatar (cuál y los colores editados), si tiene la verificación en dos pasos activa y con qué método. Regla: una pastelería no puede tenerla apagada.

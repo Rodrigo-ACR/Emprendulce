@@ -50,13 +50,13 @@ public class Pedidos {
         var p = new MapSqlParameterSource("pa", pasteleria)
                 .addValue("dia", entrega.atZoneSameInstant(java.time.ZoneId.of("America/Santiago")).toLocalDate());
         // 1. Pausada
-        Boolean pausada = db.queryForObject("select pausada from emprendulce.pastelerias where id = :pa", p, Boolean.class);
+        Boolean pausada = db.queryForObject("select pausada from catalogo.pastelerias where id = :pa", p, Boolean.class);
         if (Boolean.TRUE.equals(pausada)) {
             throw new ErrorNegocio(HttpStatus.CONFLICT, "Esta pastelería no está recibiendo pedidos por ahora.");
         }
         // 2. Período cerrado
         List<String> motivos = db.queryForList("""
-                select coalesce(motivo, '') from emprendulce.dias_cerrados
+                select coalesce(motivo, '') from catalogo.dias_cerrados
                 where pasteleria_id = :pa and :dia between desde and hasta limit 1""", p, String.class);
         if (!motivos.isEmpty()) {
             String m = motivos.get(0).isEmpty() ? "" : " (" + motivos.get(0) + ")";
@@ -64,8 +64,8 @@ public class Pedidos {
         }
         // 3. Día de la semana (0 domingo ... 6 sábado, como en la base)
         int dia = ((LocalDate) p.getValue("dia")).getDayOfWeek().getValue() % 7;
-        Integer conHorario = db.queryForObject("select count(*) from emprendulce.horarios where pasteleria_id = :pa", p, Integer.class);
-        Integer eseDia = db.queryForObject("select count(*) from emprendulce.horarios where pasteleria_id = :pa and dia = :d",
+        Integer conHorario = db.queryForObject("select count(*) from catalogo.horarios where pasteleria_id = :pa", p, Integer.class);
+        Integer eseDia = db.queryForObject("select count(*) from catalogo.horarios where pasteleria_id = :pa and dia = :d",
                 new MapSqlParameterSource("pa", pasteleria).addValue("d", dia), Integer.class);
         if (conHorario != null && conHorario > 0 && (eseDia == null || eseDia == 0)) {
             throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "La pastelería no atiende ese día de la semana. Elige otra fecha.");
@@ -91,9 +91,9 @@ public class Pedidos {
         Map<UUID, Linea> lineas = new HashMap<>();
         db.query("""
                 select t.id tamano, pr.id producto, pr.pasteleria_id, pr.nombre || ', ' || t.nombre nombre, t.precio, pr.dias_anticipo
-                from emprendulce.tamanos_producto t
-                join emprendulce.productos pr on pr.id = t.producto_id and pr.visible and pr.eliminado_en is null
-                join emprendulce.pastelerias pa on pa.id = pr.pasteleria_id and pa.estado = 'activa'
+                from catalogo.tamanos_producto t
+                join catalogo.productos pr on pr.id = t.producto_id and pr.visible and pr.eliminado_en is null
+                join catalogo.pastelerias pa on pa.id = pr.pasteleria_id and pa.estado = 'activa'
                 where t.id in (:ids)""", new MapSqlParameterSource("ids", ids),
                 r -> { lineas.put(r.getObject("tamano", UUID.class), new Linea(r.getObject("tamano", UUID.class),
                         r.getObject("producto", UUID.class), r.getObject("pasteleria_id", UUID.class), r.getString("nombre"),
@@ -126,8 +126,8 @@ public class Pedidos {
 
         // 4. Pedido y líneas
         Map<String, Object> creado = db.queryForMap("""
-                insert into emprendulce.pedidos (clienta_id, pasteleria_id, tipo_entrega, direccion_id, entrega_programada, nota, alergia_avisada)
-                values (:clienta, :pasteleria, cast(:tipo as emprendulce.tipo_entrega), :dir, :entrega, :nota, :alergia)
+                insert into pedidos.pedidos (clienta_id, pasteleria_id, tipo_entrega, direccion_id, entrega_programada, nota, alergia_avisada)
+                values (:clienta, :pasteleria, cast(:tipo as pedidos.tipo_entrega), :dir, :entrega, :nota, :alergia)
                 returning id, codigo""",
                 new MapSqlParameterSource("clienta", p.id()).addValue("pasteleria", pasteleria).addValue("tipo", f.tipoEntrega())
                         .addValue("dir", direccion).addValue("entrega", f.entrega()).addValue("nota", limpiar(f.nota()))
@@ -137,13 +137,13 @@ public class Pedidos {
             Linea l = lineas.get(it.tamanoId());
             String texto = limpiar(it.textoTorta());
             db.update("""
-                    insert into emprendulce.pedido_items (pedido_id, producto_id, tamano_id, nombre, cantidad, precio_unitario, personalizacion)
+                    insert into pedidos.pedido_items (pedido_id, producto_id, tamano_id, nombre, cantidad, precio_unitario, personalizacion)
                     values (:pedido, :producto, :tamano, :nombre, :cantidad, :precio, cast(:pers as jsonb))""",
                     new MapSqlParameterSource("pedido", pedido).addValue("producto", l.producto()).addValue("tamano", l.tamano())
                             .addValue("nombre", l.nombre()).addValue("cantidad", it.cantidad()).addValue("precio", l.precio())
                             .addValue("pers", texto == null ? null : "{\"texto\":" + jsonTexto(texto) + "}"));
         }
-        Integer total = db.queryForObject("select total from emprendulce.pedidos where id = :id", Map.of("id", pedido), Integer.class);
+        Integer total = db.queryForObject("select total from pedidos.pedidos where id = :id", Map.of("id", pedido), Integer.class);
         return new Creado(pedido.toString(), (String) creado.get("codigo"), total == null ? 0 : total);
     }
 
@@ -151,7 +151,7 @@ public class Pedidos {
     private UUID resolverDireccion(Persona p, NuevoPedido f) {
         if (f.direccionId() != null) {
             // Tiene que ser suya y no estar borrada (en "Mis datos" borrar una dirección la esconde)
-            Integer n = db.queryForObject("select count(*) from emprendulce.direcciones where id = :id and usuario_id = :u and eliminado_en is null",
+            Integer n = db.queryForObject("select count(*) from usuarios.direcciones where id = :id and usuario_id = :u and eliminado_en is null",
                     new MapSqlParameterSource("id", f.direccionId()).addValue("u", p.id()), Integer.class);
             if (n == null || n == 0) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Esa dirección no es tuya.");
             return f.direccionId();
@@ -159,7 +159,7 @@ public class Pedidos {
         DireccionNueva d = f.direccionNueva();
         if (d == null) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Escribe la dirección de despacho.");
         return db.queryForObject("""
-                insert into emprendulce.direcciones (usuario_id, calle, numero, depto, comuna, referencia)
+                insert into usuarios.direcciones (usuario_id, calle, numero, depto, comuna, referencia)
                 values (:u, :calle, :numero, :depto, :comuna, :ref) returning id""",
                 // Calle, número, depto y referencia se guardan cifrados (la comuna no)
                 new MapSqlParameterSource("u", p.id()).addValue("calle", cifrado.cifrar(limpiar(d.calle())))
@@ -176,7 +176,7 @@ public class Pedidos {
     void revisarRadio(UUID direccion, UUID pasteleria) {
         var r = db.queryForMap("""
                 select round((ST_Distance(d.ubicacion, pa.ubicacion) / 1000)::numeric, 1) km, pa.radio_despacho_km radio
-                from emprendulce.direcciones d, emprendulce.pastelerias pa where d.id = :d and pa.id = :pa""",
+                from usuarios.direcciones d, catalogo.pastelerias pa where d.id = :d and pa.id = :pa""",
                 new MapSqlParameterSource("d", direccion).addValue("pa", pasteleria));
         if (r.get("km") == null || r.get("radio") == null) return;
         double km = ((Number) r.get("km")).doubleValue();
@@ -190,7 +190,7 @@ public class Pedidos {
     /** Las direcciones guardadas de la clienta (para elegir en el pago), sin las borradas y la principal primero. */
     public List<Map<String, Object>> misDirecciones(Persona p) {
         List<Map<String, Object>> lista = db.queryForList("""
-                select id, alias, calle, numero, depto, comuna from emprendulce.direcciones
+                select id, alias, calle, numero, depto, comuna from usuarios.direcciones
                 where usuario_id = :u and eliminado_en is null order by principal desc, creado_en desc limit 10""", Map.of("u", p.id()));
         // Se descifran antes de mandarlas a la web
         for (Map<String, Object> d : lista) for (String k : List.of("calle", "numero", "depto")) d.put(k, cifrado.descifrar((String) d.get(k)));
@@ -201,9 +201,9 @@ public class Pedidos {
     public List<Map<String, Object>> mios(Persona p) {
         return db.queryForList("""
                 select pe.codigo, pe.estado::text estado, pe.total, pe.entrega_programada, pe.creado_en, pa.nombre pasteleria, pa.slug,
-                       (select count(*) from emprendulce.pedido_items i where i.pedido_id = pe.id) productos,
-                       exists (select 1 from emprendulce.resenas r where r.pedido_id = pe.id) resenado
-                from emprendulce.pedidos pe join emprendulce.pastelerias pa on pa.id = pe.pasteleria_id
+                       (select count(*) from pedidos.pedido_items i where i.pedido_id = pe.id) productos,
+                       exists (select 1 from catalogo.resenas r where r.pedido_id = pe.id) resenado
+                from pedidos.pedidos pe join catalogo.pastelerias pa on pa.id = pe.pasteleria_id
                 where pe.clienta_id = :u and pe.estado <> 'pendiente_pago' order by pe.creado_en desc limit 30""", Map.of("u", p.id()));
     }
 
@@ -214,10 +214,10 @@ public class Pedidos {
                        pe.despacho, pe.total, pe.nota, pe.alergia_avisada, pe.aceptar_antes, pe.creado_en, pe.clienta_id, pe.pasteleria_id,
                        pa.nombre pasteleria, pa.slug, pa.direccion pasteleria_direccion,
                        d.calle dir_calle, d.numero dir_numero, d.depto dir_depto, d.comuna dir_comuna,
-                       (select g.boleta from emprendulce.pagos g where g.pedido_id = pe.id and g.estado in ('aprobado', 'reembolso_pendiente', 'reembolsado') limit 1) boleta,
-                       (select g.estado::text from emprendulce.pagos g where g.pedido_id = pe.id order by g.creado_en desc limit 1) pago
-                from emprendulce.pedidos pe join emprendulce.pastelerias pa on pa.id = pe.pasteleria_id
-                left join emprendulce.direcciones d on d.id = pe.direccion_id
+                       (select g.boleta from pedidos.pagos g where g.pedido_id = pe.id and g.estado in ('aprobado', 'reembolso_pendiente', 'reembolsado') limit 1) boleta,
+                       (select g.estado::text from pedidos.pagos g where g.pedido_id = pe.id order by g.creado_en desc limit 1) pago
+                from pedidos.pedidos pe join catalogo.pastelerias pa on pa.id = pe.pasteleria_id
+                left join usuarios.direcciones d on d.id = pe.direccion_id
                 where pe.codigo = :codigo""", Map.of("codigo", codigo));
         if (filas.isEmpty()) throw noExiste();
         Map<String, Object> d = new LinkedHashMap<>(filas.get(0));
@@ -229,21 +229,21 @@ public class Pedidos {
         d.remove("pasteleria_id");
         armarDireccion(d);
         d.put("items", items(id));
-        d.put("historial", db.queryForList("select estado::text estado, creado_en from emprendulce.pedido_estados where pedido_id = :id order by id", Map.of("id", id)));
+        d.put("historial", db.queryForList("select estado::text estado, creado_en from pedidos.pedido_estados where pedido_id = :id order by id", Map.of("id", id)));
         // La reseña del pedido (si ya opinó) y si todavía puede opinar (solo la clienta, con el pedido entregado)
-        List<Map<String, Object>> r = db.queryForList("select estrellas, texto, respuesta from emprendulce.resenas where pedido_id = :id", Map.of("id", id));
+        List<Map<String, Object>> r = db.queryForList("select estrellas, texto, respuesta from catalogo.resenas where pedido_id = :id", Map.of("id", id));
         d.put("resena", r.isEmpty() ? null : r.get(0));
         d.put("puede_opinar", esClienta && r.isEmpty() && "entregado".equals(d.get("estado")));
         // Los productos del pedido, para elegir de cuál opina
         if (esClienta) d.put("productos", db.queryForList("""
-                select distinct pr.id::text id, pr.nombre from emprendulce.pedido_items i
-                join emprendulce.productos pr on pr.id = i.producto_id where i.pedido_id = :id order by pr.nombre""", Map.of("id", id)));
+                select distinct pr.id::text id, pr.nombre from pedidos.pedido_items i
+                join catalogo.productos pr on pr.id = i.producto_id where i.pedido_id = :id order by pr.nombre""", Map.of("id", id)));
         return d;
     }
 
     /** Las líneas de un pedido. */
     List<Map<String, Object>> items(UUID pedido) {
-        return db.queryForList("select nombre, cantidad, precio_unitario, personalizacion->>'texto' texto from emprendulce.pedido_items where pedido_id = :id order by nombre",
+        return db.queryForList("select nombre, cantidad, precio_unitario, personalizacion->>'texto' texto from pedidos.pedido_items where pedido_id = :id order by nombre",
                 Map.of("id", pedido));
     }
 
@@ -253,7 +253,7 @@ public class Pedidos {
         List<Map<String, Object>> lista = db.queryForList("""
                 select pe.id, pe.codigo, pe.estado::text estado, pe.tipo_entrega::text tipo_entrega, pe.entrega_programada, pe.total,
                        pe.subtotal - pe.comision ganancia, pe.alergia_avisada, pe.nota, pe.aceptar_antes, split_part(u.nombre, ' ', 1) clienta
-                from emprendulce.pedidos pe join emprendulce.usuarios u on u.id = pe.clienta_id
+                from pedidos.pedidos pe join usuarios.usuarios u on u.id = pe.clienta_id
                 where pe.pasteleria_id = :pa and pe.estado <> 'pendiente_pago'
                 order by case pe.estado when 'pagado' then 0 when 'aceptado' then 1 when 'preparando' then 2 when 'listo' then 3
                          when 'en_camino' then 4 else 5 end, pe.entrega_programada limit 100""", Map.of("pa", p.pasteleriaId()));
@@ -284,7 +284,7 @@ public class Pedidos {
         }
         soloPasteleria(p);
         marcarAutor(p);
-        var filas = db.queryForList("select id, estado::text estado, tipo_entrega::text tipo from emprendulce.pedidos where codigo = :c and pasteleria_id = :pa for update",
+        var filas = db.queryForList("select id, estado::text estado, tipo_entrega::text tipo from pedidos.pedidos where codigo = :c and pasteleria_id = :pa for update",
                 new MapSqlParameterSource("c", codigo).addValue("pa", p.pasteleriaId()));
         if (filas.isEmpty()) throw noExiste();
         String actual = (String) filas.get(0).get("estado");
@@ -295,7 +295,7 @@ public class Pedidos {
             throw new ErrorNegocio(HttpStatus.CONFLICT, "Ese pedido es para retiro: márcalo como entregado.");
         }
         db.update("""
-                update emprendulce.pedidos set estado = cast(:e as emprendulce.estado_pedido),
+                update pedidos.pedidos set estado = cast(:e as pedidos.estado_pedido),
                        motivo_rechazo = case when :e = 'cancelado' then :motivo else motivo_rechazo end
                 where id = :id""",
                 new MapSqlParameterSource("e", nuevo).addValue("id", filas.get(0).get("id")).addValue("motivo", motivoLimpio));
@@ -324,12 +324,12 @@ public class Pedidos {
                        pe.alergia_avisada, uc.nombre clienta_nombre, uc.correo clienta_correo, pa.nombre pasteleria, pa.direccion || ', ' || pa.comuna pasteleria_direccion,
                        up.nombre pasteleria_nombre, up.correo pasteleria_correo,
                        d.calle dir_calle, d.numero dir_numero, d.depto dir_depto, d.comuna dir_comuna,
-                       (select g.boleta from emprendulce.pagos g where g.pedido_id = pe.id and g.estado = 'aprobado' limit 1) boleta
-                from emprendulce.pedidos pe
-                join emprendulce.usuarios uc on uc.id = pe.clienta_id
-                join emprendulce.pastelerias pa on pa.id = pe.pasteleria_id
-                join emprendulce.usuarios up on up.id = pa.usuario_id
-                left join emprendulce.direcciones d on d.id = pe.direccion_id
+                       (select g.boleta from pedidos.pagos g where g.pedido_id = pe.id and g.estado = 'aprobado' limit 1) boleta
+                from pedidos.pedidos pe
+                join usuarios.usuarios uc on uc.id = pe.clienta_id
+                join catalogo.pastelerias pa on pa.id = pe.pasteleria_id
+                join usuarios.usuarios up on up.id = pa.usuario_id
+                left join usuarios.direcciones d on d.id = pe.direccion_id
                 where pe.codigo = :c""", Map.of("c", codigo)));
         armarDireccion(d);
         UUID id = (UUID) d.remove("id");
@@ -350,22 +350,22 @@ public class Pedidos {
      */
     @Transactional
     public Map<String, Object> opinar(Persona p, String codigo, NuevaResena r) {
-        var filas = db.queryForList("select id, clienta_id, estado::text estado from emprendulce.pedidos where codigo = :c for update", Map.of("c", codigo));
+        var filas = db.queryForList("select id, clienta_id, estado::text estado from pedidos.pedidos where codigo = :c for update", Map.of("c", codigo));
         if (filas.isEmpty() || !p.id().equals(filas.get(0).get("clienta_id"))) throw noExiste();
         UUID pedido = (UUID) filas.get(0).get("id");
         if (!"entregado".equals(filas.get(0).get("estado"))) {
             throw new ErrorNegocio(HttpStatus.CONFLICT, "Podrás opinar cuando el pedido esté entregado.");
         }
-        Integer ya = db.queryForObject("select count(*) from emprendulce.resenas where pedido_id = :id", Map.of("id", pedido), Integer.class);
+        Integer ya = db.queryForObject("select count(*) from catalogo.resenas where pedido_id = :id", Map.of("id", pedido), Integer.class);
         if (ya != null && ya > 0) throw new ErrorNegocio(HttpStatus.CONFLICT, "Ya opinaste sobre este pedido. ¡Gracias!");
         UUID producto = r.productoId();
         if (producto != null) {
-            Integer es = db.queryForObject("select count(*) from emprendulce.pedido_items where pedido_id = :id and producto_id = :pr",
+            Integer es = db.queryForObject("select count(*) from pedidos.pedido_items where pedido_id = :id and producto_id = :pr",
                     new MapSqlParameterSource("id", pedido).addValue("pr", producto), Integer.class);
             if (es == null || es == 0) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Elige uno de los productos de tu pedido.");
         } else {
             // Sin elegir: el primer producto del pedido (así la opinión sale también en la página del producto)
-            List<UUID> uno = db.queryForList("select producto_id from emprendulce.pedido_items where pedido_id = :id and producto_id is not null order by nombre limit 1",
+            List<UUID> uno = db.queryForList("select producto_id from pedidos.pedido_items where pedido_id = :id and producto_id is not null order by nombre limit 1",
                     Map.of("id", pedido), UUID.class);
             producto = uno.isEmpty() ? null : uno.get(0);
         }
@@ -373,8 +373,8 @@ public class Pedidos {
         if (texto != null && texto.isEmpty()) texto = null;
         marcarAutor(p);
         db.update("""
-                insert into emprendulce.resenas (pedido_id, clienta_id, pasteleria_id, producto_id, estrellas, texto)
-                select pe.id, pe.clienta_id, pe.pasteleria_id, :pr, :e, :t from emprendulce.pedidos pe where pe.id = :id""",
+                insert into catalogo.resenas (pedido_id, clienta_id, pasteleria_id, producto_id, estrellas, texto)
+                select pe.id, pe.clienta_id, pe.pasteleria_id, :pr, :e, :t from pedidos.pedidos pe where pe.id = :id""",
                 new MapSqlParameterSource("id", pedido).addValue("pr", producto).addValue("e", r.estrellas()).addValue("t", texto));
         return Map.of("estrellas", r.estrellas(), "texto", texto == null ? "" : texto);
     }
@@ -420,27 +420,27 @@ public class Pedidos {
                        count(*) filter (where estado = 'listo') listos,
                        count(*) filter (where estado in ('pagado', 'aceptado', 'preparando', 'listo', 'en_camino')
                                         and (entrega_programada at time zone 'America/Santiago')::date = (now() at time zone 'America/Santiago')::date) para_hoy
-                from emprendulce.pedidos where pasteleria_id = :pa""", pa);
+                from pedidos.pedidos where pasteleria_id = :pa""", pa);
         // 2. Por día (los 7 días aunque no haya pedidos)
         List<Map<String, Object>> dias = db.queryForList("""
                 select d::date::text dia, count(pe.id) pedidos
                 from generate_series((now() at time zone 'America/Santiago')::date - 6, (now() at time zone 'America/Santiago')::date, interval '1 day') d
-                left join emprendulce.pedidos pe on pe.pasteleria_id = :pa
+                left join pedidos.pedidos pe on pe.pasteleria_id = :pa
                      and (pe.creado_en at time zone 'America/Santiago')::date = d::date
                      and pe.estado not in ('pendiente_pago', 'cancelado')
                 group by d order by d""", pa);
         // 3. Lo más pedido
         List<Map<String, Object>> top = db.queryForList("""
                 select coalesce(pr.nombre, i.nombre) nombre, sum(i.cantidad)::int unidades
-                from emprendulce.pedido_items i
-                join emprendulce.pedidos pe on pe.id = i.pedido_id
-                left join emprendulce.productos pr on pr.id = i.producto_id
+                from pedidos.pedido_items i
+                join pedidos.pedidos pe on pe.id = i.pedido_id
+                left join catalogo.productos pr on pr.id = i.producto_id
                 where pe.pasteleria_id = :pa and pe.estado not in ('pendiente_pago', 'cancelado') and pe.creado_en > now() - interval '30 days'
                 group by 1 order by 2 desc, 1 limit 5""", pa);
         // 4. Próximas entregas
         List<Map<String, Object>> proximas = db.queryForList("""
                 select pe.codigo, pe.estado::text estado, pe.tipo_entrega::text tipo_entrega, pe.entrega_programada, split_part(u.nombre, ' ', 1) clienta
-                from emprendulce.pedidos pe join emprendulce.usuarios u on u.id = pe.clienta_id
+                from pedidos.pedidos pe join usuarios.usuarios u on u.id = pe.clienta_id
                 where pe.pasteleria_id = :pa and pe.estado in ('pagado', 'aceptado', 'preparando', 'listo', 'en_camino')
                 order by pe.entrega_programada limit 5""", pa);
         Map<String, Object> r = new LinkedHashMap<>();
@@ -453,7 +453,7 @@ public class Pedidos {
 
     public Map<String, Object> ajustes(Persona p) {
         soloPasteleria(p);
-        Integer minutos = db.queryForObject("select minutos_aceptar from emprendulce.pastelerias where id = :pa",
+        Integer minutos = db.queryForObject("select minutos_aceptar from catalogo.pastelerias where id = :pa",
                 Map.of("pa", p.pasteleriaId()), Integer.class);
         return Map.of("minutosAceptar", minutos, "permitidos", MINUTOS_PERMITIDOS);
     }
@@ -465,7 +465,7 @@ public class Pedidos {
     public Map<String, Object> cambiarAjustes(Persona p, Formularios.Ajustes a) {
         soloPasteleria(p);
         if (!MINUTOS_PERMITIDOS.contains(a.minutosAceptar())) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Elige 15, 30, 60, 120 o 240 minutos.");
-        db.update("update emprendulce.pastelerias set minutos_aceptar = :m where id = :pa",
+        db.update("update catalogo.pastelerias set minutos_aceptar = :m where id = :pa",
                 Map.of("m", a.minutosAceptar(), "pa", p.pasteleriaId()));
         return ajustes(p);
     }

@@ -30,7 +30,7 @@ public class PacksControlador {
                 select id::text id, titulo, descripcion, precio_original, precio, cantidad, disponibles,
                        cantidad - disponibles vendidos, retiro_desde, retiro_hasta,
                        retiro_hasta > now() vigente
-                from emprendulce.packs_merma
+                from merma.packs_merma
                 where pasteleria_id = :pa and retiro_hasta > now() - interval '30 days'
                 order by (retiro_hasta > now()) desc, retiro_desde desc limit 50""", Map.of("pa", pasteleria));
     }

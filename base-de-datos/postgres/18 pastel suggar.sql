@@ -6,7 +6,7 @@
    Después de este, correr el 17 para que los productos nuevos tengan comentarios.
    Se puede correr más de una vez: lo que ya existe no se repite.
    ===================================================================== */
-SET search_path TO emprendulce, public;
+SET search_path TO emprendulce, usuarios, catalogo, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, public;   -- vale antes y después del archivo 30 (un esquema por servicio)
 
 DO $$
 DECLARE

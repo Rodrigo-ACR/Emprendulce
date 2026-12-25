@@ -178,7 +178,7 @@ public class Procesador {
                     "pedido", codigo, "pasteleria", texto(ev, "pasteleria"), "direccion", texto(ev, "direccion"), "entrega", entrega,
                     "url_seguimiento", p.urlWeb() + "/pedido/" + codigo));
             // Entregado: el correo 08 invita a opinar (el enlace abre el seguimiento, donde está el formulario)
-            case "PEDIDO_ENTREGADO" -> correo(texto(ev, "clienta_correo"), texto(ev, "clienta_nombre"), quien, "08", "08-que-tal-estuvo", Map.of(
+            case "PEDIDO_ENTREGADO" -> correo(texto(ev, "clienta_correo"), texto(ev, "clienta_nombre"), quien, "08", "08-resena", Map.of(
                     "pasteleria", texto(ev, "pasteleria"), "url_resena", p.urlWeb() + "/pedido/" + codigo + "#opinar"));
             case "PEDIDO_RECHAZADO" -> correo(texto(ev, "clienta_correo"), texto(ev, "clienta_nombre"), quien, "18", "18-pedido-rechazado", Map.of(
                     "pedido", codigo, "pasteleria", texto(ev, "pasteleria"),

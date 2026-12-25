@@ -28,7 +28,7 @@ public class Vencimientos {
     @Scheduled(fixedDelay = 60_000, initialDelay = 30_000)
     public void cancelarNoAceptados() {
         List<String> vencidos = db.queryForList(
-                "update emprendulce.pedidos set estado = 'cancelado' where estado = 'pagado' and aceptar_antes < now() returning codigo",
+                "update pedidos.pedidos set estado = 'cancelado' where estado = 'pagado' and aceptar_antes < now() returning codigo",
                 Map.of(), String.class);
         for (String codigo : vencidos) {
             log.info("Pedido {} cancelado: la pastelería no lo aceptó a tiempo", codigo);

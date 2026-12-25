@@ -47,7 +47,7 @@ class ArchivosTest {
     void dejarPersona(String uid) {
         db.queryForList("""
                 select json_build_object('id', id, 'nombre', nombre, 'correo', correo, 'rol', rol, 'pasteleriaId', pasteleria_id)::text
-                from emprendulce.usuarios where firebase_uid = ?""", String.class, uid)
+                from usuarios.usuarios where firebase_uid = ?""", String.class, uid)
           .forEach(p -> redis.opsForValue().set("ed:persona:" + uid, p));
     }
     RequestPostProcessor rosa() { return como("fb-rosa-002"); }
@@ -67,10 +67,10 @@ class ArchivosTest {
 
     @AfterAll
     static void limpiar(@Autowired JdbcTemplate d) throws Exception {
-        d.update("update emprendulce.productos set foto = null where id = ?::uuid", TORTA);
-        d.update("update emprendulce.pastelerias set foto_chef = null where slug = 'dona-rosa'");
+        d.update("update catalogo.productos set foto = null where id = ?::uuid", TORTA);
+        d.update("update catalogo.pastelerias set foto_chef = null where slug = 'dona-rosa'");
         if (Files.exists(CARPETA)) try (var s = Files.walk(CARPETA)) { s.sorted(Comparator.reverseOrder()).forEach(p -> p.toFile().delete()); }
-        d.update("delete from emprendulce.sitio_ajustes");   // banners y portada de prueba (viven en la base, archivo 28)
+        d.update("delete from archivos.sitio_ajustes");   // banners y portada de prueba (viven en la base, archivo 28)
     }
 
     @Test @Order(1)
@@ -80,7 +80,7 @@ class ArchivosTest {
         primera = JsonPath.read(r.getResponse().getContentAsString(), "$.foto");
         assertThat(primera).matches("/api/archivos/productos/00000000-0000-0000-0000-0000000000b1/[0-9a-f-]{36}\\.webp");
         // Quedó anotada en la base
-        assertThat(db.queryForObject("select foto from emprendulce.productos where id = ?::uuid", String.class, TORTA)).isEqualTo(primera);
+        assertThat(db.queryForObject("select foto from catalogo.productos where id = ?::uuid", String.class, TORTA)).isEqualTo(primera);
         // El archivo guardado ya no trae EXIF ni XMP, pero sigue siendo un .webp
         Path guardado = CARPETA.resolve(primera.substring("/api/archivos/".length()));
         String contenido = new String(Files.readAllBytes(guardado), StandardCharsets.ISO_8859_1);
@@ -102,7 +102,7 @@ class ArchivosTest {
         mvc.perform(get(primera.substring("/api".length()))).andExpect(status().isNotFound());
         // Quitarla deja el producto sin foto y borra el archivo
         mvc.perform(delete("/archivos/panel/productos/" + TORTA).with(rosa())).andExpect(status().isNoContent());
-        assertThat(db.queryForObject("select foto from emprendulce.productos where id = ?::uuid", String.class, TORTA)).isNull();
+        assertThat(db.queryForObject("select foto from catalogo.productos where id = ?::uuid", String.class, TORTA)).isNull();
         assertThat(Files.exists(CARPETA.resolve(segunda.substring("/api/archivos/".length())))).isFalse();
     }
 
@@ -115,7 +115,7 @@ class ArchivosTest {
         mvc.perform(subir(ruta, "animada.webp").with(rosa())).andExpect(status().isBadRequest()).andExpect(jsonPath("$.mensaje").value("La foto no puede ser animada."));
         mvc.perform(subir(ruta, "falsa.webp").with(rosa())).andExpect(status().isBadRequest())
            .andExpect(jsonPath("$.mensaje").value("La foto está dañada o no es una imagen."));
-        assertThat(db.queryForObject("select foto from emprendulce.productos where id = ?::uuid", String.class, TORTA)).isNull();
+        assertThat(db.queryForObject("select foto from catalogo.productos where id = ?::uuid", String.class, TORTA)).isNull();
     }
 
     @Test @Order(4)
@@ -137,11 +137,11 @@ class ArchivosTest {
     @Test @Order(6)
     void fotoDeLaChef() throws Exception {
         mvc.perform(subir("/archivos/panel/pastelerias/chef", "limpia.webp").with(rosa())).andExpect(status().isOk());
-        assertThat(db.queryForObject("select foto_chef from emprendulce.pastelerias where slug = 'dona-rosa'", String.class))
+        assertThat(db.queryForObject("select foto_chef from catalogo.pastelerias where slug = 'dona-rosa'", String.class))
             .startsWith("/api/archivos/pastelerias/00000000-0000-0000-0000-0000000000b1/");
         mvc.perform(subir("/archivos/panel/pastelerias/portada", "limpia.webp").with(rosa())).andExpect(status().isBadRequest());
         mvc.perform(delete("/archivos/panel/pastelerias/chef").with(rosa())).andExpect(status().isNoContent());
-        assertThat(db.queryForObject("select foto_chef from emprendulce.pastelerias where slug = 'dona-rosa'", String.class)).isNull();
+        assertThat(db.queryForObject("select foto_chef from catalogo.pastelerias where slug = 'dona-rosa'", String.class)).isNull();
     }
 
     // ---------- Postulaciones: archivos privados ----------
@@ -289,7 +289,7 @@ class ArchivosTest {
         String g = "/archivos/panel/productos/" + TORTA + "/fotos";
         // Parte sin foto principal: la primera que se agrega queda como principal
         mvc.perform(delete("/archivos/panel/productos/" + TORTA).with(rosa()));
-        db.update("delete from emprendulce.producto_fotos where producto_id = ?::uuid", TORTA);
+        db.update("delete from archivos.producto_fotos where producto_id = ?::uuid", TORTA);
         mvc.perform(agregar("limpia.webp").with(rosa())).andExpect(status().isOk())
            .andExpect(jsonPath("$.principal").value(org.hamcrest.Matchers.startsWith("/api/archivos/productos/")))
            .andExpect(jsonPath("$.fotos.length()").value(0));
@@ -314,8 +314,8 @@ class ArchivosTest {
     void ordenarYHacerPrincipal() throws Exception {
         String g = "/archivos/panel/productos/" + TORTA + "/fotos";
         String a = idFoto(0), b = idFoto(1), c = idFoto(2);
-        String principalAntes = db.queryForObject("select foto from emprendulce.productos where id = ?::uuid", String.class, TORTA);
-        String fotoDeC = db.queryForObject("select foto from emprendulce.producto_fotos where id = ?::uuid", String.class, c);
+        String principalAntes = db.queryForObject("select foto from catalogo.productos where id = ?::uuid", String.class, TORTA);
+        String fotoDeC = db.queryForObject("select foto from archivos.producto_fotos where id = ?::uuid", String.class, c);
         // Ordenar: hay que mandar todas
         mvc.perform(put(g + "/orden").with(rosa()).contentType("application/json").content("{\"ids\":[\"" + c + "\",\"" + a + "\",\"" + b + "\"]}"))
            .andExpect(status().isOk()).andExpect(jsonPath("$.fotos[0].id").value(c));
@@ -347,12 +347,12 @@ class ArchivosTest {
         mvc.perform(delete("/archivos/panel/productos/00000000-0000-0000-0000-0000000000c4/fotos/" + idFoto(0)).with(rosa()))
            .andExpect(status().isNotFound());
         // Deja el producto limpio
-        db.update("delete from emprendulce.producto_fotos where producto_id = ?::uuid", TORTA);
+        db.update("delete from archivos.producto_fotos where producto_id = ?::uuid", TORTA);
     }
 
     /** El id de la foto de más que está en esa posición (0 = la primera). */
     String idFoto(int posicion) {
-        return db.queryForList("select id::text from emprendulce.producto_fotos where producto_id = ?::uuid order by orden", String.class, TORTA)
+        return db.queryForList("select id::text from archivos.producto_fotos where producto_id = ?::uuid order by orden", String.class, TORTA)
                 .get(posicion);
     }
 
@@ -441,17 +441,17 @@ class ArchivosTest {
     @Test @Order(99)
     void losAjustesAntiguosDelDiscoPasanALaBase(@Autowired cl.emprendulce.archivos.sitio.AjustesSitio ajustes) throws Exception {
         // Un "actual" antiguo en el disco (texto simple) y nada en la base
-        db.update("delete from emprendulce.sitio_ajustes where clave = 'portada.actual'");
+        db.update("delete from archivos.sitio_ajustes where clave = 'portada.actual'");
         Path viejo = CARPETA.resolve("sitio/portada/actual");
         Files.createDirectories(viejo.getParent());
         Files.writeString(viejo, "11111111-2222-3333-4444-555555555555.webp\n");
         // Se lee del disco una vez y queda copiado en la base
         assertThat(ajustes.leerTexto("portada.actual")).isEqualTo("11111111-2222-3333-4444-555555555555.webp");
-        assertThat(db.queryForObject("select valor #>> '{}' from emprendulce.sitio_ajustes where clave = 'portada.actual'", String.class))
+        assertThat(db.queryForObject("select valor #>> '{}' from archivos.sitio_ajustes where clave = 'portada.actual'", String.class))
                 .isEqualTo("11111111-2222-3333-4444-555555555555.webp");
         // Quitar guarda null: el archivo antiguo ya no vuelve
         ajustes.quitar("portada.actual", null);
         assertThat(ajustes.leerTexto("portada.actual")).isNull();
-        db.update("delete from emprendulce.sitio_ajustes");
+        db.update("delete from archivos.sitio_ajustes");
     }
 }
