@@ -247,17 +247,36 @@ public class Pedidos {
                 Map.of("id", pedido));
     }
 
-    /** Tablero de la pastelería: sus pedidos pagados en adelante (los últimos 100). */
+    /**
+     * Tablero de la pastelería: sus pedidos pagados en adelante (los últimos 100).
+     * Trae también el desglose (subtotal, despacho, comisión), el avatar de la clienta y cuántos pedidos le ha hecho.
+     * La dirección de despacho se descifra solo mientras el pedido está activo: entregado o cancelado ya no se muestra.
+     */
     public List<Map<String, Object>> tablero(Persona p) {
         soloPasteleria(p);
         List<Map<String, Object>> lista = db.queryForList("""
                 select pe.id, pe.codigo, pe.estado::text estado, pe.tipo_entrega::text tipo_entrega, pe.entrega_programada, pe.total,
-                       pe.subtotal - pe.comision ganancia, pe.alergia_avisada, pe.nota, pe.aceptar_antes, split_part(u.nombre, ' ', 1) clienta
+                       pe.subtotal - pe.comision ganancia, pe.subtotal, pe.despacho, pe.comision, pe.motivo_rechazo,
+                       pe.alergia_avisada, pe.nota, pe.aceptar_antes, split_part(u.nombre, ' ', 1) clienta, u.avatar->>'avatar' clienta_avatar, u.avatar->>'colores' clienta_colores,
+                       (select count(*) from pedidos.pedidos o where o.clienta_id = pe.clienta_id and o.pasteleria_id = pe.pasteleria_id
+                          and o.estado <> 'pendiente_pago') pedidos_contigo,
+                       case when pe.estado in ('aceptado', 'preparando', 'listo', 'en_camino', 'pagado') then d.calle end dir_calle,
+                       case when pe.estado in ('aceptado', 'preparando', 'listo', 'en_camino', 'pagado') then d.numero end dir_numero,
+                       case when pe.estado in ('aceptado', 'preparando', 'listo', 'en_camino', 'pagado') then d.depto end dir_depto,
+                       d.comuna dir_comuna
                 from pedidos.pedidos pe join usuarios.usuarios u on u.id = pe.clienta_id
+                left join usuarios.direcciones d on d.id = pe.direccion_id
                 where pe.pasteleria_id = :pa and pe.estado <> 'pendiente_pago'
                 order by case pe.estado when 'pagado' then 0 when 'aceptado' then 1 when 'preparando' then 2 when 'listo' then 3
                          when 'en_camino' then 4 else 5 end, pe.entrega_programada limit 100""", Map.of("pa", p.pasteleriaId()));
-        for (Map<String, Object> fila : lista) fila.put("items", items((UUID) fila.remove("id")));
+        for (Map<String, Object> fila : lista) {
+            fila.put("items", items((UUID) fila.remove("id")));
+            // Dirección armada en un solo texto (o null si es retiro o el pedido ya terminó)
+            armarDireccion(fila);
+            // Avatar revisado (nombre conocido y colores #RRGGBB)
+            fila.put("clienta_avatar", cl.emprendulce.pedidos.comun.Avatares.nombre((String) fila.get("clienta_avatar")));
+            fila.put("clienta_colores", cl.emprendulce.pedidos.comun.Avatares.colores((String) fila.get("clienta_colores")));
+        }
         return lista;
     }
 

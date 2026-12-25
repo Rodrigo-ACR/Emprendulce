@@ -173,7 +173,13 @@ class PedidosTest {
         mvc.perform(get("/pedidos/panel").with(rosa()))
            .andExpect(jsonPath("$[0].codigo").value(codigo)).andExpect(jsonPath("$[0].estado").value("pagado"))
            .andExpect(jsonPath("$[0].items", hasSize(2))).andExpect(jsonPath("$[0].clienta").value("Camila"))
-           .andExpect(jsonPath("$[0].ganancia").value(25790 - 2579));
+           .andExpect(jsonPath("$[0].ganancia").value(25790 - 2579))
+           // Desglose, avatar revisado, pedidos con esta pastelería y la dirección de despacho (descifrada, en un solo texto)
+           .andExpect(jsonPath("$[0].comision").value(2579)).andExpect(jsonPath("$[0].subtotal").value(25790))
+           .andExpect(jsonPath("$[0].clienta_avatar").isString()).andExpect(jsonPath("$[0].clienta_colores").isMap())
+           .andExpect(jsonPath("$[0].pedidos_contigo").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)))
+           .andExpect(jsonPath("$[0].direccion").isString())
+           .andExpect(jsonPath("$[0].dir_calle").doesNotExist());
         String ruta = "/pedidos/panel/" + codigo + "/estado";
         mvc.perform(patch(ruta).with(rosa()).contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"listo\"}"))
            .andExpect(status().isConflict()).andExpect(jsonPath("$.mensaje").value("Ese pedido está pagado y no puede pasar a listo."));
@@ -185,6 +191,9 @@ class PedidosTest {
             verify(kafka).send(eq("pedidos.eventos"), eq(codigo), org.mockito.ArgumentMatchers.contains(ev));
         }
         verify(kafka, org.mockito.Mockito.never()).send(eq("pedidos.eventos"), eq(codigo), org.mockito.ArgumentMatchers.contains("PEDIDO_LISTO"));
+        // Ya entregado: la dirección de la clienta deja de mostrarse en el tablero
+        mvc.perform(get("/pedidos/panel").with(rosa()))
+           .andExpect(jsonPath("$[?(@.codigo == '" + codigo + "')].direccion").value(org.hamcrest.Matchers.contains(org.hamcrest.Matchers.nullValue())));
         // Otra pastelería no lo ve ni lo mueve
         mvc.perform(get("/pedidos/" + codigo).with(como("fb-lila-005"))).andExpect(status().isNotFound());
         mvc.perform(patch(ruta).with(como("fb-lila-005")).contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"entregado\"}")).andExpect(status().isNotFound());
