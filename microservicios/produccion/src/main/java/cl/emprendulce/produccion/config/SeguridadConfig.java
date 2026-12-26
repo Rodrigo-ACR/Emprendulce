@@ -19,7 +19,7 @@ public class SeguridadConfig {
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(a -> a
                 .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
-                .requestMatchers("/produccion/**", "/merma/**").authenticated()
+                .requestMatchers("/produccion/**", "/merma/**", "/ganancias/**", "/inventario/**").authenticated()
                 .anyRequest().denyAll())
             .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()));
         return http.build();

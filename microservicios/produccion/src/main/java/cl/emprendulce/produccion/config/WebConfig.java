@@ -17,6 +17,6 @@ public class WebConfig implements WebMvcConfigurer {
     /** FiltroSesion corre en todas las rutas de producción y merma: deja a la persona lista en la petición. */
     @Override
     public void addInterceptors(InterceptorRegistry registro) {
-        registro.addInterceptor(filtro).addPathPatterns("/produccion/**", "/merma/**");
+        registro.addInterceptor(filtro).addPathPatterns("/produccion/**", "/merma/**", "/ganancias/**", "/inventario/**");
     }
 }

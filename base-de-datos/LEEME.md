@@ -22,6 +22,7 @@ Todo es gratis: PostgreSQL, PostGIS, pgvector, MongoDB Community, Redis y Kafka 
 | `postgres/30 esquemas por servicio.sql` | Separa las tablas en un esquema por microservicio (ver abajo) |
 | `postgres/31 mas resenas reportadas.sql` | Datos de prueba para la moderación de reseñas |
 | `postgres/32 produccion del dia.sql` | Esquema `produccion` (producción del día de la app) y permisos de `ed_produccion` |
+| `postgres/33 inventario en la app.sql` | Permisos de `ed_produccion` sobre el inventario e insumos de prueba para la app |
 | `postgres/roles/permisos.sql` | Qué puede leer y escribir cada microservicio (lo usan el `.sh` y `cambiar-claves.ps1`) |
 | `mongodb/01 colecciones.js` | Colecciones con validador: Miga, notificaciones, correos, seguridad, merma |
 | `redis/claves de redis.md` | Todas las claves, cuánto duran y el flujo de la verificación en dos pasos |

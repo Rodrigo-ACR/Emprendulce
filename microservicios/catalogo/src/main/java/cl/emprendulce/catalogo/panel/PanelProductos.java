@@ -33,8 +33,9 @@ public class PanelProductos {
         this.catalogo = catalogo;
     }
 
+    /** Un producto en la lista del panel. promedio y resenas: sus reseñas publicadas (la app muestra las estrellas). */
     public record FilaPanel(String id, String nombre, String foto, String categoria, String icono, boolean visible,
-                            boolean vegano, int precioDesde, int tamanos) {}
+                            boolean vegano, int precioDesde, int tamanos, double promedio, int resenas) {}
 
     public record Edicion(String id, String nombre, String descripcion, String foto, int categoriaId, boolean esVegano, boolean sinGluten,
                           boolean personalizable, int diasAnticipo, boolean visible, List<Tamano> tamanos, List<Integer> alergenos) {}
@@ -43,7 +44,9 @@ public class PanelProductos {
     public List<FilaPanel> listar(UUID pasteleria) {
         return db.query("""
                 select pr.id, pr.nombre, pr.foto, c.nombre categoria, c.icono, pr.visible, pr.es_vegano,
-                       coalesce(min(t.precio), 0) precio_desde, count(t.id) tamanos
+                       coalesce(min(t.precio), 0) precio_desde, count(t.id) tamanos,
+                       (select coalesce(round(avg(r.estrellas), 1), 0) from catalogo.resenas r where r.producto_id = pr.id and r.estado = 'publicada') promedio,
+                       (select count(*) from catalogo.resenas r where r.producto_id = pr.id and r.estado = 'publicada') resenas
                 from catalogo.productos pr
                 join catalogo.categorias c on c.id = pr.categoria_id
                 left join catalogo.tamanos_producto t on t.producto_id = pr.id
@@ -51,7 +54,8 @@ public class PanelProductos {
                 group by pr.id, c.id order by pr.creado_en desc""",
                 new MapSqlParameterSource("pasteleria", pasteleria),
                 (r, i) -> new FilaPanel(r.getString("id"), r.getString("nombre"), r.getString("foto"), r.getString("categoria"),
-                        r.getString("icono"), r.getBoolean("visible"), r.getBoolean("es_vegano"), r.getInt("precio_desde"), r.getInt("tamanos")));
+                        r.getString("icono"), r.getBoolean("visible"), r.getBoolean("es_vegano"), r.getInt("precio_desde"), r.getInt("tamanos"),
+                        r.getDouble("promedio"), r.getInt("resenas")));
     }
 
     /** Un producto propio para el formulario de edición. Si es de otra pastelería, responde como si no existiera. */

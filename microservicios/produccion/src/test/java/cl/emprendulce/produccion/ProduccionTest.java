@@ -101,6 +101,8 @@ class ProduccionTest {
         }
         pedidosCreados.clear();
         d.update("delete from produccion.tandas where pasteleria_id = ?::uuid", ROSA);
+        d.update("delete from inventario.receta_items where ingrediente_id in (select id from inventario.ingredientes where pasteleria_id = ?::uuid and nombre like 'Prueba%')", ROSA);
+        d.update("delete from inventario.ingredientes where pasteleria_id = ?::uuid and nombre like 'Prueba%'", ROSA);
         d.update("delete from merma.packs_merma where pasteleria_id = ?::uuid and titulo = 'Pack sorpresa dulce' and creado_en > now() - interval '1 day'", ROSA);
     }
 
@@ -204,6 +206,100 @@ class ProduccionTest {
         mvc.perform(delete("/merma/packs/" + id).with(rosa())).andExpect(status().isNoContent());
         mvc.perform(delete("/merma/packs/" + id).with(rosa())).andExpect(status().isNotFound());
         mvc.perform(get("/merma/hoy").with(rosa())).andExpect(jsonPath("$.packs[0].vigente").value(false));
+    }
+
+    @Test @Order(7)
+    void gananciasDelMes() throws Exception {
+        String r = mvc.perform(get("/ganancias").with(rosa()))
+           .andExpect(status().isOk())
+           .andExpect(jsonPath("$.meses", hasSize(3)))
+           .andExpect(jsonPath("$.mes").value(java.time.YearMonth.now(CHILE).toString()))
+           // Los 5 pedidos de prueba no cancelados de este mes suman al menos $5.000 en productos
+           .andExpect(jsonPath("$.ventas").value(greaterThanOrEqualTo(5000)))
+           .andExpect(jsonPath("$.semanas", hasSize(4)))
+           .andExpect(jsonPath("$.masRentable.nombre").isString())
+           .andExpect(jsonPath("$.proximoPago.texto", startsWith("viernes")))
+           .andReturn().getResponse().getContentAsString();
+        // Las semanas suman lo mismo que las ventas, y "recibes" = ventas - comisión + despacho
+        var j = new tools.jackson.databind.json.JsonMapper().readTree(r);
+        long semanas = 0;
+        for (var s : j.get("semanas")) semanas += s.get("ventas").asLong();
+        assertThat(semanas).isEqualTo(j.get("ventas").asLong());
+        assertThat(j.get("recibes").asLong()).isEqualTo(j.get("ventas").asLong() - j.get("comision").asLong() + j.get("despacho").asLong());
+        assertThat(j.get("ganancia").asLong()).isEqualTo(j.get("ventas").asLong() - j.get("comision").asLong());
+        // Meses que no se pueden ver y personas que no son pastelería
+        mvc.perform(get("/ganancias?mes=" + java.time.YearMonth.now(CHILE).plusMonths(1)).with(rosa())).andExpect(status().isBadRequest());
+        mvc.perform(get("/ganancias?mes=" + java.time.YearMonth.now(CHILE).minusMonths(13)).with(rosa())).andExpect(status().isBadRequest());
+        mvc.perform(get("/ganancias?mes=" + java.time.YearMonth.now(CHILE).minusMonths(6)).with(rosa())).andExpect(status().isOk())
+           .andExpect(jsonPath("$.meses", hasSize(4)));
+        mvc.perform(get("/ganancias?mes=diciembre").with(rosa())).andExpect(status().isBadRequest());
+        mvc.perform(get("/ganancias").with(como("fb-camila-003"))).andExpect(status().isForbidden());
+    }
+
+    /** Inventario: agregar, aviso con lo que falta para mañana, ajustar stock, editar y borrar. */
+    @Test
+    void inventarioCompleto() throws Exception {
+        // 1. Agrega un insumo bajo el mínimo; el nombre repetido no se acepta
+        String json = "{\"nombre\":\"Prueba huevos\",\"unidad\":\"unidad\",\"stock\":5,\"minimo\":10,\"costo\":1000}";
+        String r = mvc.perform(post("/inventario").with(rosa()).contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String id = r.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+        mvc.perform(post("/inventario").with(rosa()).contentType(MediaType.APPLICATION_JSON).content(json)).andExpect(status().isConflict());
+        mvc.perform(post("/inventario").with(rosa()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nombre\":\"Prueba x\",\"unidad\":\"tarro\",\"stock\":1,\"minimo\":1,\"costo\":0}")).andExpect(status().isBadRequest());
+
+        // 2. La receta del pie usa 4 y mañana hay un pedido de 3: se necesitan 12, faltan 7
+        dueña().update("insert into inventario.receta_items (producto_id, ingrediente_id, cantidad) values (?::uuid, ?::uuid, 4)", TRES_LECHES, id);
+        pedido(LocalDate.now(CHILE).plusDays(1).atTime(12, 0).atZone(CHILE), "aceptado", TRES_LECHES, 3);
+        mvc.perform(get("/inventario").with(rosa()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.insumos[?(@.nombre == 'Prueba huevos')].porAcabarse").value(contains(true)))
+                .andExpect(jsonPath("$.insumos[?(@.nombre == 'Prueba huevos')].faltaManana").value(contains(7.0)))
+                .andExpect(jsonPath("$.insumos[?(@.nombre == 'Prueba huevos')].nivel").value(contains(0.25)))
+                .andExpect(jsonPath("$.insumos[?(@.nombre == 'Prueba huevos')].enRecetas").value(contains(1)))
+                .andExpect(jsonPath("$.insumos[0].porAcabarse").value(true))
+                .andExpect(jsonPath("$.aviso", containsString("Prueba huevos")))
+                .andExpect(jsonPath("$.aviso", containsString("te faltarían")));
+
+        // 3. Ajustes: restar de más deja 0, después suma
+        mvc.perform(post("/inventario/" + id + "/ajuste").with(rosa()).contentType(MediaType.APPLICATION_JSON).content("{\"cantidad\":-100}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.stock").value(0.0));
+        mvc.perform(post("/inventario/" + id + "/ajuste").with(rosa()).contentType(MediaType.APPLICATION_JSON).content("{\"cantidad\":30}"))
+                .andExpect(jsonPath("$.stock").value(30.0));
+
+        // 4. Editar y que otra persona no pueda
+        mvc.perform(put("/inventario/" + id).with(rosa()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nombre\":\"Prueba huevos de campo\",\"unidad\":\"unidad\",\"stock\":30,\"minimo\":10,\"costo\":200,\"venceEn\":\"2027-01-10\"}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/inventario").with(rosa()))
+                .andExpect(jsonPath("$.insumos[?(@.nombre == 'Prueba huevos de campo')].porAcabarse").value(contains(false)))
+                .andExpect(jsonPath("$.insumos[?(@.nombre == 'Prueba huevos de campo')].venceEn").value(contains("2027-01-10")));
+        mvc.perform(get("/inventario").with(como("fb-camila-003"))).andExpect(status().isForbidden());
+
+        // 5. Borrar (también lo saca de la receta)
+        mvc.perform(delete("/inventario/" + id).with(rosa())).andExpect(status().isNoContent());
+        mvc.perform(delete("/inventario/" + id).with(rosa())).andExpect(status().isNotFound());
+    }
+
+    /** El texto del aviso y el nivel de la barra. */
+    @Test
+    void avisoDelInventario() {
+        assertThat(cl.emprendulce.produccion.inventario.Inventario.nivel(12, 30)).isEqualTo(0.2);
+        assertThat(cl.emprendulce.produccion.inventario.Inventario.nivel(80, 30)).isEqualTo(1.0);
+        assertThat(cl.emprendulce.produccion.inventario.Inventario.nivel(3, 0)).isEqualTo(1.0);
+        var huevos = new cl.emprendulce.produccion.inventario.Inventario.Insumo(null, "Huevos", "unidad", 12, 30, 180, null, true, 0.2, 18, 2);
+        var manjar = new cl.emprendulce.produccion.inventario.Inventario.Insumo(null, "Manjar", "kg", 0.5, 3, 4200, null, true, 0.08, 0, 1);
+        var harina = new cl.emprendulce.produccion.inventario.Inventario.Insumo(null, "Harina sin gluten", "kg", 3, 4, 3900, null, true, 0.38, 0, 0);
+        assertThat(cl.emprendulce.produccion.inventario.Inventario.aviso(List.of(huevos, manjar, harina)))
+                .isEqualTo("Huevos, Manjar y Harina sin gluten. Con los pedidos de mañana te faltarían 18 huevos.");
+        assertThat(cl.emprendulce.produccion.inventario.Inventario.aviso(List.of())).isNull();
+    }
+
+    /** El pago es el viernes de esta semana (o hoy, si es viernes). */
+    @Test
+    void proximoPagoEsViernes() {
+        assertThat(cl.emprendulce.produccion.ganancias.Ganancias.proximoPago(LocalDate.of(2026, 12, 26)).texto()).isEqualTo("viernes 1 de enero");
+        assertThat(cl.emprendulce.produccion.ganancias.Ganancias.proximoPago(LocalDate.of(2026, 12, 25)).fecha()).isEqualTo("2026-12-25");
     }
 
     @Test

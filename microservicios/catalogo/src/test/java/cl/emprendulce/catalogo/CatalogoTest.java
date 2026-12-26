@@ -115,7 +115,10 @@ class CatalogoTest {
         mvc.perform(get("/catalogo/panel/productos").with(token("fb-camila-003", true)))
            .andExpect(status().isForbidden()).andExpect(jsonPath("$.mensaje").value("Esta parte es solo para pastelerías."));
         mvc.perform(get("/catalogo/panel/productos").with(token("fb-rosa-002", true)))
-           .andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(6)));
+           .andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(6)))
+           // Cada producto trae sus estrellas (promedio de 0 a 5) y cuántas reseñas tiene
+           .andExpect(jsonPath("$[*].promedio", everyItem(both(greaterThanOrEqualTo(0.0)).and(lessThanOrEqualTo(5.0)))))
+           .andExpect(jsonPath("$[*].resenas", everyItem(greaterThanOrEqualTo(0))));
     }
 
     @Test @Order(11)
