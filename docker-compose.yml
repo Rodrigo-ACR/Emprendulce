@@ -34,6 +34,8 @@ services:
       PG_CLAVE_POSTULACIONES: ${PG_CLAVE_POSTULACIONES:?Corre infraestructura/claves/cambiar-claves.ps1}
       PG_CLAVE_REPORTES: ${PG_CLAVE_REPORTES:?Corre infraestructura/claves/cambiar-claves.ps1}
       PG_CLAVE_MIGA: ${PG_CLAVE_MIGA:?Corre infraestructura/claves/cambiar-claves.ps1}
+      # Opcional: la agrega infraestructura/claves/agregar-produccion.ps1 (microservicio Producción de la app)
+      PG_CLAVE_PRODUCCION: ${PG_CLAVE_PRODUCCION:-}
       TZ: America/Santiago
     ports: ["127.0.0.1:${PG_PUERTO:-5433}:5432"]   # 5433 en tu PC, por si ya tienes otro PostgreSQL en el 5432
     volumes:
@@ -137,11 +139,12 @@ services:
       MIGA_URI: http://miga:8090
       POSTULACIONES_URI: http://postulaciones:8086
       REPORTES_URI: http://reportes:8087
+      PRODUCCION_URI: http://produccion:8088
       ORIGENES: ${URL_WEB:-https://localhost},http://localhost:5173
       TZ: America/Santiago
     # Abierto solo para el modo desarrollo (npm run dev en http://localhost:5173)
     ports: ["127.0.0.1:${BFF_PUERTO:-8080}:8080"]
-    depends_on: [usuarios, catalogo, pedidos, archivos, miga, postulaciones, reportes, redis]
+    depends_on: [usuarios, catalogo, pedidos, archivos, miga, postulaciones, reportes, produccion, redis]
 
   # ---------- La web construida (nginx), detrás de Caddy ----------
   frontend:
@@ -169,6 +172,22 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/emprendulce
       DB_USUARIO: ed_reportes          # su propio usuario, con permisos mínimos
       DB_CLAVE: ${PG_CLAVE_REPORTES}
+      REDIS_HOST: redis
+      REDIS_CLAVE: ${REDIS_CLAVE}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID}
+      TZ: America/Santiago
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_started }
+
+  # ---------- Producción: producción del día y Merma Cero (solo la app de pastelerías) ----------
+  produccion:
+    build: ./microservicios/produccion
+    container_name: ed-produccion
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/emprendulce
+      DB_USUARIO: ed_produccion        # su propio usuario: escribe solo la producción del día y los packs
+      DB_CLAVE: ${PG_CLAVE_PRODUCCION:-}
       REDIS_HOST: redis
       REDIS_CLAVE: ${REDIS_CLAVE}
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID}

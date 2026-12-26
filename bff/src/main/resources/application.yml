@@ -81,6 +81,14 @@ spring:
               filters:
                 - StripPrefix=1
 
+            # Producción del día y Merma Cero (solo la app de pastelerías). Todo pide sesión.
+            - id: produccion
+              uri: ${PRODUCCION_URI:http://localhost:8088}
+              predicates:
+                - Path=/api/produccion/**,/api/merma/**
+              filters:
+                - StripPrefix=1
+
             # Miga, la asistente (Python FastAPI). Todo pide sesión.
             - id: miga
               uri: ${MIGA_URI:http://localhost:8090}

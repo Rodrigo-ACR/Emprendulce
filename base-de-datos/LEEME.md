@@ -20,6 +20,8 @@ Todo es gratis: PostgreSQL, PostGIS, pgvector, MongoDB Community, Redis y Kafka 
 | `postgres/12 usuarios por servicio.sh` | Crea un usuario de PostgreSQL por microservicio al crear la base (auditoría 6) |
 | `postgres/13` a `29` | Cambios y datos que se fueron agregando (fotos, favoritos, cifrado, reseñas, etc.) |
 | `postgres/30 esquemas por servicio.sql` | Separa las tablas en un esquema por microservicio (ver abajo) |
+| `postgres/31 mas resenas reportadas.sql` | Datos de prueba para la moderación de reseñas |
+| `postgres/32 produccion del dia.sql` | Esquema `produccion` (producción del día de la app) y permisos de `ed_produccion` |
 | `postgres/roles/permisos.sql` | Qué puede leer y escribir cada microservicio (lo usan el `.sh` y `cambiar-claves.ps1`) |
 | `mongodb/01 colecciones.js` | Colecciones con validador: Miga, notificaciones, correos, seguridad, merma |
 | `redis/claves de redis.md` | Todas las claves, cuánto duran y el flujo de la verificación en dos pasos |
@@ -35,10 +37,11 @@ Desde el archivo 30 hay una sola base PostgreSQL, pero cada microservicio tiene 
 | `archivos` | producto_fotos, sitio_ajustes | Archivos |
 | `pedidos` | pedidos, pedido_items, pedido_estados, pagos, cotizaciones | Pedidos |
 | `inventario` | ingredientes, receta_items | App (Producción) |
-| `merma` | packs_merma | App (Merma Cero) |
+| `merma` | packs_merma | Producción (Merma Cero, app) |
 | `postulaciones` | postulaciones | Postulaciones |
 | `miga` | miga_documentos | Miga |
 | `auditoria` | auditoria | Solo los triggers |
+| `produccion` | tandas | Producción (app) |
 
 El esquema `emprendulce` quedó para lo común (extensiones y funciones de los triggers). Cada servicio escribe en su esquema y solo lee lo que necesita de los otros. Ningún otro servicio puede leer `rut`, `rut_huella`, `telefono` ni `totp_secreto` de `usuarios.usuarios`, ni `rut` ni `rut_huella` de `catalogo.pastelerias` (Postulaciones sí, porque revisa que el RUT no se repita).
 

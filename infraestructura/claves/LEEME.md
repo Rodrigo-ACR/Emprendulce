@@ -34,3 +34,14 @@ Si falla a medio camino se puede volver a correr. Sirve también para rotar las 
 | ed_miga | catálogo | sus documentos y la columna `embedding` |
 
 Ninguno puede borrar tablas, cambiar la estructura, crear usuarios ni escribir en `auditoria` (los triggers de auditoría corren con permisos de la dueña). Probado: las pruebas de los 7 servicios pasan entrando con su propio usuario.
+
+
+## Agregar el microservicio Producción (app de pastelerías)
+
+`agregar-produccion.ps1` crea el usuario `ed_produccion` con una clave al azar, corre `32 produccion del dia.sql`,
+guarda `PG_CLAVE_PRODUCCION` en el `.env` (sin tocar las demás claves) y levanta el servicio y el BFF:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\infraestructura\claves\agregar-produccion.ps1
+```
+Desde ahora `cambiar-claves.ps1` también cambia esa clave.

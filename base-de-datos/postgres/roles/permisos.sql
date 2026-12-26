@@ -9,7 +9,8 @@
    Lo corre "12 usuarios por servicio.sh" (al crear la base) o cambiar-claves.ps1
    (en una base que ya existe). Las claves llegan como variables de psql, nunca escritas aquí:
      psql -v c_usuarios=... -v c_catalogo=... -v c_pedidos=... -v c_archivos=...
-          -v c_postulaciones=... -v c_reportes=... -v c_miga=... -f permisos.sql
+          -v c_postulaciones=... -v c_reportes=... -v c_miga=... [-v c_produccion=...] -f permisos.sql
+   c_produccion es opcional (microservicio Producción, archivo 32): si viene, también crea ed_produccion.
    Se puede correr las veces que quieras: crea lo que falta y deja las claves nuevas.
    ===================================================================== */
 \set ON_ERROR_STOP on
@@ -29,12 +30,19 @@ ALTER ROLE ed_postulaciones LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :
 ALTER ROLE ed_reportes      LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'c_reportes';
 ALTER ROLE ed_miga          LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'c_miga';
 
+-- Producción (solo si llegó su clave): microservicio de la app, archivo 32
+\if :{?c_produccion}
+SELECT 'CREATE ROLE ed_produccion LOGIN' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ed_produccion') \gexec
+ALTER ROLE ed_produccion    LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD :'c_produccion';
+\endif
+
 -- ---------- 2. Partir de cero: nadie tiene nada que no se le dé abajo ----------
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 DO $$
 DECLARE r TEXT;
         e TEXT;
 BEGIN
+  -- (ed_produccion no está aquí: sus permisos los maneja entero el archivo 32)
   FOREACH r IN ARRAY ARRAY['ed_usuarios','ed_catalogo','ed_pedidos','ed_archivos','ed_postulaciones','ed_reportes','ed_miga'] LOOP
     -- En cada esquema que exista (el común y, desde el archivo 30, uno por servicio)
     FOREACH e IN ARRAY ARRAY['emprendulce','usuarios','catalogo','archivos','pedidos','inventario','merma','postulaciones','miga','auditoria'] LOOP
@@ -139,6 +147,10 @@ BEGIN
         GRANT SELECT, INSERT, UPDATE ON sitio_ajustes TO ed_archivos;
     END IF;
 END $$;
+
+-- ---------- 11. Producción (archivo 32) ----------
+-- Aquí solo se crea ed_produccion y se le pone su clave (arriba). Sus permisos los da el archivo 32,
+-- que también sirve para agregar el servicio a una base que ya existe.
 
 -- ---------- Desde el archivo 30: leer lo ajeno sin datos sensibles ----------
 -- De usuarios y pastelerias, los demás servicios solo pueden leer las columnas que no son sensibles.
