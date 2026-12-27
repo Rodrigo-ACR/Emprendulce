@@ -43,7 +43,7 @@ class CatalogoTest {
     void dejarPersona(String uid) {
         db.queryForList("""
                 select json_build_object('id', id, 'nombre', nombre, 'correo', correo, 'rol', rol, 'pasteleriaId', pasteleria_id)::text
-                from emprendulce.usuarios where firebase_uid = ?""", String.class, uid)
+                from usuarios.usuarios where firebase_uid = ?""", String.class, uid)
           .forEach(p -> redis.opsForValue().set("ed:persona:" + uid, p));
     }
 
@@ -54,9 +54,9 @@ class CatalogoTest {
 
     @AfterAll
     static void limpiar(@Autowired JdbcTemplate d) {
-        d.update("delete from emprendulce.producto_alergenos where producto_id in (select id from emprendulce.productos where nombre like 'Torta de prueba%')");
-        d.update("delete from emprendulce.tamanos_producto where producto_id in (select id from emprendulce.productos where nombre like 'Torta de prueba%')");
-        d.update("delete from emprendulce.productos where nombre like 'Torta de prueba%'");
+        d.update("delete from catalogo.producto_alergenos where producto_id in (select id from catalogo.productos where nombre like 'Torta de prueba%')");
+        d.update("delete from catalogo.tamanos_producto where producto_id in (select id from catalogo.productos where nombre like 'Torta de prueba%')");
+        d.update("delete from catalogo.productos where nombre like 'Torta de prueba%'");
     }
 
     // ---------- Público ----------
@@ -101,7 +101,7 @@ class CatalogoTest {
         mvc.perform(get("/pastelerias/no-existe")).andExpect(status().isNotFound());
         mvc.perform(get("/pastelerias?lat=-33.611&lng=-70.5752")).andExpect(jsonPath("$[0].slug").value("dona-rosa"));
         // Los packs de prueba se renuevan para que estén vigentes (si no, la prueba depende de la hora)
-        db.update("update emprendulce.packs_merma set retiro_hasta = now() + interval '3 hours' where retiro_hasta < now() + interval '1 hour'");
+        db.update("update merma.packs_merma set retiro_hasta = now() + interval '3 hours' where retiro_hasta < now() + interval '1 hour'");
         mvc.perform(get("/catalogo/packs")).andExpect(jsonPath("$.length()", greaterThanOrEqualTo(2)));
     }
 
@@ -115,7 +115,10 @@ class CatalogoTest {
         mvc.perform(get("/catalogo/panel/productos").with(token("fb-camila-003", true)))
            .andExpect(status().isForbidden()).andExpect(jsonPath("$.mensaje").value("Esta parte es solo para pastelerías."));
         mvc.perform(get("/catalogo/panel/productos").with(token("fb-rosa-002", true)))
-           .andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(6)));
+           .andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(6)))
+           // Cada producto trae sus estrellas (promedio de 0 a 5) y cuántas reseñas tiene
+           .andExpect(jsonPath("$[*].promedio", everyItem(both(greaterThanOrEqualTo(0.0)).and(lessThanOrEqualTo(5.0)))))
+           .andExpect(jsonPath("$[*].resenas", everyItem(greaterThanOrEqualTo(0))));
     }
 
     @Test @Order(11)
@@ -131,7 +134,7 @@ class CatalogoTest {
         mvc.perform(get("/catalogo/productos?q=Torta de prueba")).andExpect(jsonPath("$.productos[0].precioDesde").value(15990));
         // Quedó anotado en la auditoría con quién lo hizo
         Assertions.assertEquals("fb-rosa-002", db.queryForObject(
-            "select usuario_app from emprendulce.auditoria where tabla = 'productos' and registro_id = ? and accion = 'INSERT'", String.class, nuevoId));
+            "select usuario_app from auditoria.auditoria where tabla = 'productos' and registro_id = ? and accion = 'INSERT'", String.class, nuevoId));
     }
 
     @Test @Order(12)
@@ -192,8 +195,8 @@ class CatalogoTest {
     void miTienda() throws Exception {
         var rosa = token("fb-rosa-002", true);
         // Guarda lo que había para dejarlo igual al terminar
-        var antes = db.queryForMap("select historia, tema, radio_despacho_km, costo_despacho from emprendulce.pastelerias where slug = 'dona-rosa'");
-        var horariosAntes = db.queryForList("select dia, abre, cierra from emprendulce.horarios where pasteleria_id = '00000000-0000-0000-0000-0000000000b1'");
+        var antes = db.queryForMap("select historia, tema, radio_despacho_km, costo_despacho from catalogo.pastelerias where slug = 'dona-rosa'");
+        var horariosAntes = db.queryForList("select dia, abre, cierra from catalogo.horarios where pasteleria_id = '00000000-0000-0000-0000-0000000000b1'");
         try {
             mvc.perform(get("/catalogo/panel/tienda").with(token("fb-camila-003", true))).andExpect(status().isForbidden());
             mvc.perform(get("/catalogo/panel/tienda").with(rosa))
@@ -226,10 +229,10 @@ class CatalogoTest {
             // Lo que falló no cambió nada
             mvc.perform(get("/catalogo/panel/tienda").with(rosa)).andExpect(jsonPath("$.horarios", hasSize(2)));
         } finally {
-            db.update("update emprendulce.pastelerias set historia = ?, tema = ?, radio_despacho_km = ?, costo_despacho = ? where slug = 'dona-rosa'",
+            db.update("update catalogo.pastelerias set historia = ?, tema = ?, radio_despacho_km = ?, costo_despacho = ? where slug = 'dona-rosa'",
                     antes.get("historia"), antes.get("tema"), antes.get("radio_despacho_km"), antes.get("costo_despacho"));
-            db.update("delete from emprendulce.horarios where pasteleria_id = '00000000-0000-0000-0000-0000000000b1'");
-            for (var h : horariosAntes) db.update("insert into emprendulce.horarios (pasteleria_id, dia, abre, cierra) values ('00000000-0000-0000-0000-0000000000b1', ?, ?, ?)",
+            db.update("delete from catalogo.horarios where pasteleria_id = '00000000-0000-0000-0000-0000000000b1'");
+            for (var h : horariosAntes) db.update("insert into catalogo.horarios (pasteleria_id, dia, abre, cierra) values ('00000000-0000-0000-0000-0000000000b1', ?, ?, ?)",
                     h.get("dia"), h.get("abre"), h.get("cierra"));
         }
     }
@@ -242,7 +245,7 @@ class CatalogoTest {
             {"historia":null,"tema":"frutilla-crema","radioDespachoKm":5,"costoDespacho":2990,
              "horarios":[{"dia":1,"abre":"09:00","cierra":"19:00"}],
              "instagram":"%s","whatsapp":"%s","pausada":%s,"mensajePausa":"%s"}""";
-        var horariosAntes = db.queryForList("select dia, abre, cierra from emprendulce.horarios where pasteleria_id = '00000000-0000-0000-0000-0000000000b1'");
+        var horariosAntes = db.queryForList("select dia, abre, cierra from catalogo.horarios where pasteleria_id = '00000000-0000-0000-0000-0000000000b1'");
         try {
             // Contacto: se limpia (sin @, link de Instagram, WhatsApp con espacios) y se ve en el perfil público
             mvc.perform(put("/catalogo/panel/tienda").with(rosa).contentType(MediaType.APPLICATION_JSON)
@@ -284,10 +287,10 @@ class CatalogoTest {
             mvc.perform(delete("/catalogo/panel/tienda/cerrados/" + id).with(lila)).andExpect(status().isNotFound());
             mvc.perform(delete("/catalogo/panel/tienda/cerrados/" + id).with(rosa)).andExpect(status().isOk()).andExpect(jsonPath("$.diasCerrados", hasSize(0)));
         } finally {
-            db.update("update emprendulce.pastelerias set instagram = null, whatsapp = null, pausada = false, mensaje_pausa = null where slug = 'dona-rosa'");
-            db.update("delete from emprendulce.dias_cerrados where pasteleria_id = '00000000-0000-0000-0000-0000000000b1'");
-            db.update("delete from emprendulce.horarios where pasteleria_id = '00000000-0000-0000-0000-0000000000b1'");
-            for (var h : horariosAntes) db.update("insert into emprendulce.horarios (pasteleria_id, dia, abre, cierra) values ('00000000-0000-0000-0000-0000000000b1', ?, ?, ?)",
+            db.update("update catalogo.pastelerias set instagram = null, whatsapp = null, pausada = false, mensaje_pausa = null where slug = 'dona-rosa'");
+            db.update("delete from catalogo.dias_cerrados where pasteleria_id = '00000000-0000-0000-0000-0000000000b1'");
+            db.update("delete from catalogo.horarios where pasteleria_id = '00000000-0000-0000-0000-0000000000b1'");
+            for (var h : horariosAntes) db.update("insert into catalogo.horarios (pasteleria_id, dia, abre, cierra) values ('00000000-0000-0000-0000-0000000000b1', ?, ?, ?)",
                     h.get("dia"), h.get("abre"), h.get("cierra"));
         }
     }
@@ -298,9 +301,9 @@ class CatalogoTest {
         var lila = token("fb-lila-005", true);
         // Una reseña publicada de Doña Rosa para responder
         String id = db.queryForObject("""
-                select id::text from emprendulce.resenas
+                select id::text from catalogo.resenas
                 where pasteleria_id = '00000000-0000-0000-0000-0000000000b1' and estado = 'publicada' order by creado_en desc limit 1""", String.class);
-        var antes = db.queryForMap("select respuesta, respondida_en from emprendulce.resenas where id = ?::uuid", id);
+        var antes = db.queryForMap("select respuesta, respondida_en from catalogo.resenas where id = ?::uuid", id);
         try {
             // Lista con resumen
             mvc.perform(get("/catalogo/panel/resenas").with(rosa)).andExpect(status().isOk())
@@ -324,7 +327,7 @@ class CatalogoTest {
             mvc.perform(delete("/catalogo/panel/resenas/" + id + "/respuesta").with(rosa))
                .andExpect(status().isOk()).andExpect(jsonPath("$.respuesta").doesNotExist());
         } finally {
-            db.update("update emprendulce.resenas set respuesta = ?, respondida_en = ? where id = ?::uuid", antes.get("respuesta"), antes.get("respondida_en"), id);
+            db.update("update catalogo.resenas set respuesta = ?, respondida_en = ? where id = ?::uuid", antes.get("respuesta"), antes.get("respondida_en"), id);
         }
     }
 
@@ -341,7 +344,7 @@ class CatalogoTest {
     @Test @Order(24)
     void favoritosYPacks() throws Exception {
         var camila = token("fb-camila-003", true);
-        String producto = db.queryForObject("select pr.id::text from emprendulce.productos pr join emprendulce.pastelerias pa on pa.id = pr.pasteleria_id where pr.visible and pr.eliminado_en is null and pa.estado = 'activa' limit 1", String.class);
+        String producto = db.queryForObject("select pr.id::text from catalogo.productos pr join catalogo.pastelerias pa on pa.id = pr.pasteleria_id where pr.visible and pr.eliminado_en is null and pa.estado = 'activa' limit 1", String.class);
         // Primero hay que marcar el ingreso como verificado (lo hace Usuarios en Redis)
         try {
             mvc.perform(get("/catalogo/favoritos")).andExpect(status().isUnauthorized());
@@ -353,7 +356,7 @@ class CatalogoTest {
             mvc.perform(delete("/catalogo/favoritos/" + producto).with(camila)).andExpect(status().isOk());
             mvc.perform(get("/catalogo/favoritos/ids").with(camila)).andExpect(jsonPath("$", not(hasItem(producto))));
         } finally {
-            db.update("delete from emprendulce.favoritos where producto_id = ?::uuid and usuario_id = (select id from emprendulce.usuarios where firebase_uid = 'fb-camila-003')", producto);
+            db.update("delete from catalogo.favoritos where producto_id = ?::uuid and usuario_id = (select id from usuarios.usuarios where firebase_uid = 'fb-camila-003')", producto);
         }
         // Packs: la pastelería los ve; una clienta no
         mvc.perform(get("/catalogo/panel/packs").with(camila)).andExpect(status().isForbidden());
@@ -397,8 +400,8 @@ class CatalogoTest {
         var b = mvc.perform(post("/catalogo/panel/productos").with(rosa).contentType(MediaType.APPLICATION_JSON).content(form)).andReturn();
         String idA = com.jayway.jsonpath.JsonPath.read(a.getResponse().getContentAsString(), "$.id");
         String idB = com.jayway.jsonpath.JsonPath.read(b.getResponse().getContentAsString(), "$.id");
-        assertThat(db.queryForObject("select slug from emprendulce.productos where id = ?::uuid", String.class, idA)).isEqualTo("torta-de-prueba-gemela");
-        assertThat(db.queryForObject("select slug from emprendulce.productos where id = ?::uuid", String.class, idB)).isEqualTo("torta-de-prueba-gemela-2");
+        assertThat(db.queryForObject("select slug from catalogo.productos where id = ?::uuid", String.class, idA)).isEqualTo("torta-de-prueba-gemela");
+        assertThat(db.queryForObject("select slug from catalogo.productos where id = ?::uuid", String.class, idB)).isEqualTo("torta-de-prueba-gemela-2");
     }
 
     // ---------- Vitrinas de la portada: cada pastelería con hasta 3 productos ----------
@@ -428,17 +431,17 @@ class CatalogoTest {
     void delMomentoEsLaDeMasResenasBuenasRecientes() throws Exception {
         // Elige la pastelería peor evaluada que tenga reseñas y productos (así no gana por promedio)
         String slug = db.queryForObject("""
-                select pa.slug from emprendulce.pastelerias pa where pa.estado = 'activa'
-                  and exists (select 1 from emprendulce.resenas re where re.pasteleria_id = pa.id and re.estado = 'publicada')
-                  and exists (select 1 from emprendulce.productos pr where pr.pasteleria_id = pa.id and pr.visible and pr.eliminado_en is null)
+                select pa.slug from catalogo.pastelerias pa where pa.estado = 'activa'
+                  and exists (select 1 from catalogo.resenas re where re.pasteleria_id = pa.id and re.estado = 'publicada')
+                  and exists (select 1 from catalogo.productos pr where pr.pasteleria_id = pa.id and pr.visible and pr.eliminado_en is null)
                 order by pa.promedio_estrellas asc, pa.nombre limit 1""", String.class);
         // Las reseñas de las demás pasan a ser viejas (hace 60 días); las de ella, de 5 estrellas y de esta semana
         db.update("""
-                update emprendulce.resenas set creado_en = now() - interval '60 days'
-                where pasteleria_id <> (select id from emprendulce.pastelerias where slug = ?)""", slug);
+                update catalogo.resenas set creado_en = now() - interval '60 days'
+                where pasteleria_id <> (select id from catalogo.pastelerias where slug = ?)""", slug);
         db.update("""
-                update emprendulce.resenas set creado_en = now() - interval '2 days', estrellas = 5, estado = 'publicada'
-                where pasteleria_id = (select id from emprendulce.pastelerias where slug = ?)""", slug);
+                update catalogo.resenas set creado_en = now() - interval '2 days', estrellas = 5, estado = 'publicada'
+                where pasteleria_id = (select id from catalogo.pastelerias where slug = ?)""", slug);
         String r = mvc.perform(get("/catalogo/vitrinas")).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
         // Es la única con reseñas buenas recientes: tiene que ser la del momento y salir primero
         assertThat((String) com.jayway.jsonpath.JsonPath.read(r, "$[0].slug")).isEqualTo(slug);
@@ -467,8 +470,8 @@ class CatalogoTest {
         // Le pone a una reseña existente el producto c1 (Torta tres leches de Doña Rosa)
         String c1 = "00000000-0000-0000-0000-0000000000c1";
         db.update("""
-                update emprendulce.resenas set producto_id = ?::uuid, estrellas = 4, texto = 'Muy rica'
-                where id = (select id from emprendulce.resenas where pasteleria_id = (select pasteleria_id from emprendulce.productos where id = ?::uuid)
+                update catalogo.resenas set producto_id = ?::uuid, estrellas = 4, texto = 'Muy rica'
+                where id = (select id from catalogo.resenas where pasteleria_id = (select pasteleria_id from catalogo.productos where id = ?::uuid)
                             and estado = 'publicada' order by creado_en desc limit 1)""", c1, c1);
         mvc.perform(get("/catalogo/productos/" + c1)).andExpect(status().isOk())
            .andExpect(jsonPath("$.resenas.total").value(1))
@@ -513,8 +516,8 @@ class CatalogoTest {
     @org.springframework.transaction.annotation.Transactional   // las fotos de prueba se deshacen al terminar
     void detalleTraeTodasLasFotosEnOrden() throws Exception {
         String c1 = "00000000-0000-0000-0000-0000000000c1";
-        db.update("update emprendulce.productos set foto = '/api/archivos/productos/x/principal.webp' where id = ?::uuid", c1);
-        db.update("insert into emprendulce.producto_fotos (producto_id, foto, orden) values (?::uuid, '/api/archivos/productos/x/dos.webp', 2), (?::uuid, '/api/archivos/productos/x/uno.webp', 1)", c1, c1);
+        db.update("update catalogo.productos set foto = '/api/archivos/productos/x/principal.webp' where id = ?::uuid", c1);
+        db.update("insert into archivos.producto_fotos (producto_id, foto, orden) values (?::uuid, '/api/archivos/productos/x/dos.webp', 2), (?::uuid, '/api/archivos/productos/x/uno.webp', 1)", c1, c1);
         mvc.perform(get("/catalogo/productos/" + c1)).andExpect(status().isOk())
            .andExpect(jsonPath("$.foto").value("/api/archivos/productos/x/principal.webp"))
            .andExpect(jsonPath("$.fotos").value(org.hamcrest.Matchers.contains(
@@ -525,9 +528,9 @@ class CatalogoTest {
     @org.springframework.transaction.annotation.Transactional   // los avatares de prueba se deshacen al terminar
     void resenasYPerfilTraenAvatares() throws Exception {
         // La dueña de Doña Rosa elige chef-hombre; las clientas, sus avatares (uno raro se cambia por el de siempre)
-        db.update("update emprendulce.usuarios set avatar = '{\"avatar\":\"chef-hombre\"}' where firebase_uid = 'fb-rosa-002'");
-        db.update("update emprendulce.usuarios set avatar = '{\"avatar\":\"../x\"}' where firebase_uid = 'fb-camila-003'");
-        db.update("update emprendulce.usuarios set avatar = '{\"avatar\":\"usuario-07\"}' where firebase_uid = 'fb-andrea-004'");
+        db.update("update usuarios.usuarios set avatar = '{\"avatar\":\"chef-hombre\"}' where firebase_uid = 'fb-rosa-002'");
+        db.update("update usuarios.usuarios set avatar = '{\"avatar\":\"../x\"}' where firebase_uid = 'fb-camila-003'");
+        db.update("update usuarios.usuarios set avatar = '{\"avatar\":\"usuario-07\"}' where firebase_uid = 'fb-andrea-004'");
         String r = mvc.perform(get("/pastelerias/dona-rosa")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.avatarChef").value("chef-hombre")).andReturn().getResponse().getContentAsString();
         java.util.List<String> avatares = com.jayway.jsonpath.JsonPath.read(r, "$.resenas[*].avatar");

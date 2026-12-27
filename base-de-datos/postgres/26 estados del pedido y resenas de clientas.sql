@@ -6,14 +6,14 @@
      cuando la reseña la crea Pedidos o la oculta el admin (Reportes), que no pueden cambiar la pastelería.
    Se puede correr más de una vez.
    ===================================================================== */
-SET search_path TO emprendulce, public;
+SET search_path TO emprendulce, usuarios, catalogo, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, public;   -- vale antes y después del archivo 30 (un esquema por servicio)
 
 -- 1. Motivo del rechazo
 ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS motivo_rechazo VARCHAR(200);
 
 -- 2. Recalcular estrellas con permisos fijos (solo toca promedio y total de esa pastelería)
 CREATE OR REPLACE FUNCTION tg_recalcular_estrellas() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = emprendulce, pg_temp AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = usuarios, catalogo, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, emprendulce, pg_temp AS $$
 DECLARE
     pid UUID := COALESCE(NEW.pasteleria_id, OLD.pasteleria_id);
 BEGIN

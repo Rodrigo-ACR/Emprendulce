@@ -5,7 +5,7 @@
    la oculta o la mantiene. Así nadie puede borrar reseñas reportándolas.
    Se puede correr sobre una base que ya existe: no borra nada.
    ===================================================================== */
-SET search_path TO emprendulce, public;
+SET search_path TO emprendulce, usuarios, catalogo, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, public;
 
 ALTER TABLE resenas ADD COLUMN IF NOT EXISTS motivo_reporte VARCHAR(40);
 ALTER TABLE resenas ADD COLUMN IF NOT EXISTS reportada_por  UUID REFERENCES usuarios(id);

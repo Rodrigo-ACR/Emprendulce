@@ -168,7 +168,7 @@ public class MisDatos {
     public List<Direccion> direcciones(Usuario u) {
         return db.query("""
                 select id::text id, alias, calle, numero, depto, comuna, referencia, principal
-                from emprendulce.direcciones where usuario_id = :u and eliminado_en is null
+                from usuarios.direcciones where usuario_id = :u and eliminado_en is null
                 order by principal desc, creado_en desc""", Map.of("u", u.getId()),
                 (r, i) -> new Direccion(r.getString("id"), r.getString("alias"), cifrado.descifrar(r.getString("calle")),
                         cifrado.descifrar(r.getString("numero")), cifrado.descifrar(r.getString("depto")), r.getString("comuna"),
@@ -181,14 +181,14 @@ public class MisDatos {
      */
     @Transactional
     public Direccion agregar(Usuario u, DireccionNueva d) {
-        Integer cuantas = db.queryForObject("select count(*) from emprendulce.direcciones where usuario_id = :u and eliminado_en is null",
+        Integer cuantas = db.queryForObject("select count(*) from usuarios.direcciones where usuario_id = :u and eliminado_en is null",
                 Map.of("u", u.getId()), Integer.class);
         if (cuantas != null && cuantas >= MAXIMO_DIRECCIONES) {
             throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Puedes guardar hasta " + MAXIMO_DIRECCIONES + " direcciones. Borra una para agregar otra.");
         }
         MapSqlParameterSource p = revisar(d).addValue("u", u.getId());
         UUID id = db.queryForObject("""
-                insert into emprendulce.direcciones (usuario_id, alias, calle, numero, depto, comuna, referencia, principal)
+                insert into usuarios.direcciones (usuario_id, alias, calle, numero, depto, comuna, referencia, principal)
                 values (:u, :alias, :calle, :numero, :depto, :comuna, :referencia, false) returning id""", p, UUID.class);
         if (Boolean.TRUE.equals(d.principal()) || cuantas == null || cuantas == 0) hacerPrincipal(u, id);
         return buscar(u, id);
@@ -200,7 +200,7 @@ public class MisDatos {
         buscar(u, id);
         MapSqlParameterSource p = revisar(d).addValue("u", u.getId()).addValue("id", id);
         db.update("""
-                update emprendulce.direcciones set alias = :alias, calle = :calle, numero = :numero, depto = :depto,
+                update usuarios.direcciones set alias = :alias, calle = :calle, numero = :numero, depto = :depto,
                        comuna = :comuna, referencia = :referencia
                 where id = :id and usuario_id = :u and eliminado_en is null""", p);
         if (Boolean.TRUE.equals(d.principal())) hacerPrincipal(u, id);
@@ -214,11 +214,11 @@ public class MisDatos {
     @Transactional
     public void borrar(Usuario u, UUID id) {
         Direccion d = buscar(u, id);
-        db.update("update emprendulce.direcciones set eliminado_en = now(), principal = false where id = :id and usuario_id = :u",
+        db.update("update usuarios.direcciones set eliminado_en = now(), principal = false where id = :id and usuario_id = :u",
                 Map.of("id", id, "u", u.getId()));
         if (d.principal()) {
             List<UUID> otra = db.queryForList("""
-                    select id from emprendulce.direcciones where usuario_id = :u and eliminado_en is null
+                    select id from usuarios.direcciones where usuario_id = :u and eliminado_en is null
                     order by creado_en desc limit 1""", Map.of("u", u.getId()), UUID.class);
             if (!otra.isEmpty()) hacerPrincipal(u, otra.get(0));
         }
@@ -233,8 +233,8 @@ public class MisDatos {
     }
 
     private void hacerPrincipal(Usuario u, UUID id) {
-        db.update("update emprendulce.direcciones set principal = false where usuario_id = :u and principal", Map.of("u", u.getId()));
-        db.update("update emprendulce.direcciones set principal = true where id = :id and usuario_id = :u and eliminado_en is null",
+        db.update("update usuarios.direcciones set principal = false where usuario_id = :u and principal", Map.of("u", u.getId()));
+        db.update("update usuarios.direcciones set principal = true where id = :id and usuario_id = :u and eliminado_en is null",
                 Map.of("id", id, "u", u.getId()));
     }
 

@@ -43,26 +43,26 @@ class ReportesTest {
     void dejarPersona(String uid) {
         db.queryForList("""
                 select json_build_object('id', id, 'nombre', nombre, 'correo', correo, 'rol', rol, 'pasteleriaId', pasteleria_id)::text
-                from emprendulce.usuarios where firebase_uid = ?""", String.class, uid)
+                from usuarios.usuarios where firebase_uid = ?""", String.class, uid)
           .forEach(p -> redis.opsForValue().set("ed:persona:" + uid, p));
     }
     RequestPostProcessor admin() { return como("fb-admin-001"); }
 
     @BeforeAll
     static void guardar(@Autowired JdbcTemplate d, @Autowired StringRedisTemplate r) {
-        resenasAntes = d.queryForList("select id, estado::text estado, motivo_reporte, reportada_por, reportada_en, revisada_por from emprendulce.resenas");
-        pasteleriasAntes = d.queryForList("select id, estado::text estado, verificada from emprendulce.pastelerias");
+        resenasAntes = d.queryForList("select id, estado::text estado, motivo_reporte, reportada_por, reportada_en, revisada_por from catalogo.resenas");
+        pasteleriasAntes = d.queryForList("select id, estado::text estado, verificada from catalogo.pastelerias");
         r.delete(r.keys("ed:reportes:*"));
     }
 
     @AfterAll
     static void restaurar(@Autowired JdbcTemplate d) {
         for (var x : resenasAntes) {
-            d.update("update emprendulce.resenas set estado = ?::emprendulce.estado_resena, motivo_reporte = ?, reportada_por = ?, reportada_en = ?, revisada_por = ? where id = ?",
+            d.update("update catalogo.resenas set estado = ?::catalogo.estado_resena, motivo_reporte = ?, reportada_por = ?, reportada_en = ?, revisada_por = ? where id = ?",
                     x.get("estado"), x.get("motivo_reporte"), x.get("reportada_por"), x.get("reportada_en"), x.get("revisada_por"), x.get("id"));
         }
         for (var x : pasteleriasAntes) {
-            d.update("update emprendulce.pastelerias set estado = ?::emprendulce.estado_pasteleria, verificada = ? where id = ?", x.get("estado"), x.get("verificada"), x.get("id"));
+            d.update("update catalogo.pastelerias set estado = ?::catalogo.estado_pasteleria, verificada = ? where id = ?", x.get("estado"), x.get("verificada"), x.get("id"));
         }
     }
 
@@ -97,7 +97,7 @@ class ReportesTest {
     void pasteleriasVerificarYSuspender() throws Exception {
         mvc.perform(get("/reportes/admin/pastelerias?q=ROSA").with(admin()))
            .andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].slug").value("dona-rosa")).andExpect(jsonPath("$[0].duena").value("Rosa Muñoz"));
-        String nube = db.queryForObject("select id::text from emprendulce.pastelerias where slug = 'dulce-nube'", String.class);
+        String nube = db.queryForObject("select id::text from catalogo.pastelerias where slug = 'dulce-nube'", String.class);
         mvc.perform(patch("/reportes/admin/pastelerias/" + nube).with(admin()).contentType(MediaType.APPLICATION_JSON).content("{\"estado\":\"suspendida\"}"))
            .andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("suspendida"));
         mvc.perform(get("/reportes/admin/pastelerias?estado=suspendida").with(admin())).andExpect(jsonPath("$[*].slug", hasItem("dulce-nube")));
@@ -114,16 +114,16 @@ class ReportesTest {
         var camila = como("fb-camila-003");
         // Una reseña publicada y sin reportar de Lila Vegana
         String id = db.queryForObject("""
-                select r.id::text from emprendulce.resenas r join emprendulce.pastelerias pa on pa.id = r.pasteleria_id
+                select r.id::text from catalogo.resenas r join catalogo.pastelerias pa on pa.id = r.pasteleria_id
                 where pa.slug = 'lila-vegana' and r.estado = 'publicada' and r.reportada_en is null limit 1""", String.class);
-        int totalAntes = db.queryForObject("select total_resenas from emprendulce.pastelerias where slug = 'lila-vegana'", Integer.class);
+        int totalAntes = db.queryForObject("select total_resenas from catalogo.pastelerias where slug = 'lila-vegana'", Integer.class);
 
         mvc.perform(post("/reportes/resenas/" + id + "/reportar").with(camila).contentType(MediaType.APPLICATION_JSON).content("{\"motivo\":\"Porque sí\"}"))
            .andExpect(status().isBadRequest());
         mvc.perform(post("/reportes/resenas/" + id + "/reportar").with(camila).contentType(MediaType.APPLICATION_JSON).content("{\"motivo\":\"Publicidad\"}"))
            .andExpect(status().isNoContent());
         // Reportada no es escondida: sigue publicada y contando en las estrellas
-        assertThat(db.queryForObject("select estado::text from emprendulce.resenas where id = ?::uuid", String.class, id)).isEqualTo("publicada");
+        assertThat(db.queryForObject("select estado::text from catalogo.resenas where id = ?::uuid", String.class, id)).isEqualTo("publicada");
         mvc.perform(get("/reportes/admin/resenas").with(admin()))
            .andExpect(jsonPath("$[?(@.id == '" + id + "')].motivo_reporte").value(hasItem("Publicidad")))
            .andExpect(jsonPath("$[?(@.id == '" + id + "')].autora").value(hasItem(not(containsString(" ")))));
@@ -131,23 +131,23 @@ class ReportesTest {
         // Ocultar: deja de contar en las estrellas
         mvc.perform(patch("/reportes/admin/resenas/" + id).with(admin()).contentType(MediaType.APPLICATION_JSON).content("{\"accion\":\"ocultar\"}"))
            .andExpect(status().isNoContent());
-        assertThat(db.queryForObject("select total_resenas from emprendulce.pastelerias where slug = 'lila-vegana'", Integer.class)).isEqualTo(totalAntes - 1);
+        assertThat(db.queryForObject("select total_resenas from catalogo.pastelerias where slug = 'lila-vegana'", Integer.class)).isEqualTo(totalAntes - 1);
         mvc.perform(patch("/reportes/admin/resenas/" + id).with(admin()).contentType(MediaType.APPLICATION_JSON).content("{\"accion\":\"ocultar\"}"))
            .andExpect(status().isNotFound());
 
         // Mantener otra: sigue publicada y ya no se puede volver a reportar
-        String otra = db.queryForObject("select id::text from emprendulce.resenas where reportada_en is not null and estado = 'publicada' limit 1", String.class);
+        String otra = db.queryForObject("select id::text from catalogo.resenas where reportada_en is not null and estado = 'publicada' limit 1", String.class);
         mvc.perform(patch("/reportes/admin/resenas/" + otra).with(admin()).contentType(MediaType.APPLICATION_JSON).content("{\"accion\":\"mantener\"}"))
            .andExpect(status().isNoContent());
         mvc.perform(post("/reportes/resenas/" + otra + "/reportar").with(camila).contentType(MediaType.APPLICATION_JSON).content("{\"motivo\":\"Otro\"}"))
            .andExpect(status().isNoContent());
-        assertThat(db.queryForObject("select reportada_en is null from emprendulce.resenas where id = ?::uuid", Boolean.class, otra)).isTrue();
+        assertThat(db.queryForObject("select reportada_en is null from catalogo.resenas where id = ?::uuid", Boolean.class, otra)).isTrue();
     }
 
     @Test @Order(6)
     void maximoDeReportesAlDia() throws Exception {
         var andrea = como("fb-andrea-004");
-        String id = db.queryForObject("select id::text from emprendulce.resenas where estado = 'publicada' limit 1", String.class);
+        String id = db.queryForObject("select id::text from catalogo.resenas where estado = 'publicada' limit 1", String.class);
         for (int i = 0; i < 10; i++) {
             mvc.perform(post("/reportes/resenas/" + id + "/reportar").with(andrea).contentType(MediaType.APPLICATION_JSON).content("{\"motivo\":\"Otro\"}"));
         }

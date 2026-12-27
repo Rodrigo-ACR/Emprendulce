@@ -5,7 +5,7 @@
    Así lo que ya funcionaba con una foto no cambia, y la galería suma las demás.
    Se puede correr más de una vez.
    ===================================================================== */
-SET search_path TO emprendulce, public;
+SET search_path TO archivos, emprendulce, usuarios, catalogo, pedidos, inventario, merma, postulaciones, miga, auditoria, public;   -- vale antes y después del archivo 30 (un esquema por servicio)
 
 CREATE TABLE IF NOT EXISTS producto_fotos (
     id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),

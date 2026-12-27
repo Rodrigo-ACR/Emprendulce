@@ -5,7 +5,7 @@
    Los archivos se guardan privados (solo el admin los ve) en Archivos.
    Se puede correr sobre una base que ya existe: no borra nada.
    ===================================================================== */
-SET search_path TO emprendulce, public;
+SET search_path TO emprendulce, usuarios, catalogo, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, public;
 
 -- Esta parte agrega las columnas (si ya existen, no hace nada)
 ALTER TABLE postulaciones ADD COLUMN IF NOT EXISTS telefono   VARCHAR(15);

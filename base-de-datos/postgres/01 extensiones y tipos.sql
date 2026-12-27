@@ -13,7 +13,7 @@ CREATE EXTENSION IF NOT EXISTS postgis;    -- ubicaciones y distancias (packs ce
 CREATE EXTENSION IF NOT EXISTS vector;     -- pgvector: búsqueda por significado para Miga
 
 CREATE SCHEMA IF NOT EXISTS emprendulce;
-SET search_path TO emprendulce, public;
+SET search_path TO emprendulce, usuarios, catalogo, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, public;
 
 /* ---------- Tipos (listas cerradas de valores) ---------- */
 CREATE TYPE rol_usuario        AS ENUM ('cliente', 'pasteleria', 'admin');

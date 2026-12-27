@@ -3,7 +3,7 @@
    Los mismos personajes del prototipo: Camila, Doña Rosa y el admin.
    No correr en producción.
    ===================================================================== */
-SET search_path TO emprendulce, public;
+SET search_path TO emprendulce, usuarios, catalogo, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, public;
 
 -- Usuarios (los firebase_uid son de mentira)
 INSERT INTO usuarios (id, firebase_uid, rol, nombre, correo, telefono, dos_pasos_activa, acepta_ofertas) VALUES

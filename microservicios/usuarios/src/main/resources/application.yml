@@ -16,7 +16,7 @@ spring:
     hibernate:
       ddl-auto: validate        # las tablas las crea el SQL de Base de datos, no Hibernate
     properties:
-      hibernate.default_schema: emprendulce
+      hibernate.default_schema: usuarios   # archivo 30: un esquema por servicio
   data:
     redis:
       host: ${REDIS_HOST:localhost}

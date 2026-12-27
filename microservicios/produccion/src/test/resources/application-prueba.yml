@@ -1,0 +1,15 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/ed
+    username: emprendulce
+    password: prueba
+  data:
+    redis:
+      port: 6380
+      password: prueba
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: https://securetoken.google.com/proyecto-prueba
+          audiences: proyecto-prueba

@@ -7,7 +7,7 @@
    - Solo una dirección principal por persona.
    Se puede correr más de una vez.
    ===================================================================== */
-SET search_path TO emprendulce, public;
+SET search_path TO emprendulce, usuarios, catalogo, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, public;   -- vale antes y después del archivo 30 (un esquema por servicio)
 
 -- RUT de la cuenta (opcional)
 ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS rut VARCHAR(12);
@@ -15,7 +15,7 @@ ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS rut VARCHAR(12);
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM information_schema.columns
-                   WHERE table_schema = 'emprendulce' AND table_name = 'usuarios' AND column_name = 'rut_huella') THEN
+                   WHERE table_name = 'usuarios' AND column_name = 'rut_huella') THEN
         IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'usuarios_rut_formato') THEN
             ALTER TABLE usuarios ADD CONSTRAINT usuarios_rut_formato CHECK (rut IS NULL OR rut ~ '^[0-9]{7,8}-[0-9K]$');
         END IF;

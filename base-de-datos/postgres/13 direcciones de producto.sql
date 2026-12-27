@@ -7,7 +7,7 @@
      ("torta-de-chocolate", "torta-de-chocolate-2"...). Un producto borrado libera su nombre.
    Se puede correr sobre una base que ya existe: no borra nada.
    ===================================================================== */
-SET search_path TO emprendulce, public;
+SET search_path TO emprendulce, usuarios, catalogo, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, public;   -- vale antes y después del archivo 30 (un esquema por servicio)
 SET client_min_messages = warning;
 
 -- Convierte un texto en nombre corto: minúsculas, sin tildes, solo letras, números y guiones

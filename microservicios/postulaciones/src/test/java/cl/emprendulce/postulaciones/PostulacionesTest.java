@@ -52,7 +52,7 @@ class PostulacionesTest {
     void dejarPersona(String uid) {
         db.queryForList("""
                 select json_build_object('id', id, 'nombre', nombre, 'correo', correo, 'rol', rol, 'pasteleriaId', pasteleria_id)::text
-                from emprendulce.usuarios where firebase_uid = ?""", String.class, uid)
+                from usuarios.usuarios where firebase_uid = ?""", String.class, uid)
           .forEach(p -> redis.opsForValue().set("ed:persona:" + uid, p));
     }
 
@@ -70,8 +70,8 @@ class PostulacionesTest {
     static void limpiar(@Autowired JdbcTemplate d, @Autowired cl.emprendulce.postulaciones.comun.Cifrado c) {
         // El RUT va cifrado: se borra por su huella
         String h1 = c.huella("11111111-1"), h2 = c.huella("76543210-3");
-        d.update("delete from emprendulce.pastelerias where rut_huella in (?, ?) or rut in ('11111111-1', '76543210-3')", h1, h2);
-        d.update("delete from emprendulce.postulaciones where rut_huella in (?, ?) or rut in ('11111111-1', '76543210-3')", h1, h2);
+        d.update("delete from catalogo.pastelerias where rut_huella in (?, ?) or rut in ('11111111-1', '76543210-3')", h1, h2);
+        d.update("delete from postulaciones.postulaciones where rut_huella in (?, ?) or rut in ('11111111-1', '76543210-3')", h1, h2);
     }
 
     @Test @Order(1)
@@ -113,7 +113,7 @@ class PostulacionesTest {
         mvc.perform(get("/postulaciones/mia").with(andrea))
            .andExpect(jsonPath("$.estado").value("recibida")).andExpect(jsonPath("$.nombre_pasteleria").value("Dulzura Andina"));
         // Quedó guardada limpia: RUT con formato, teléfono +56 y la descripción sin HTML
-        var f = db.queryForMap("select rut, rut_huella, telefono, descripcion, jsonb_array_length(fotos) n from emprendulce.postulaciones where usuario_id = ?::uuid and estado = 'recibida'", ANDREA);
+        var f = db.queryForMap("select rut, rut_huella, telefono, descripcion, jsonb_array_length(fotos) n from postulaciones.postulaciones where usuario_id = ?::uuid and estado = 'recibida'", ANDREA);
         // En la base van cifrados (con huella); descifrados son los que escribió
         assertThat((String) f.get("rut")).startsWith("v1:");
         assertThat((String) f.get("telefono")).startsWith("v1:");
@@ -152,9 +152,9 @@ class PostulacionesTest {
         verify(kafka).send(eq("postulaciones.eventos"), contains("P-"), contains("\"usuarioId\":\"" + ANDREA + "\""));
         verify(kafka).send(eq("postulaciones.eventos"), contains("P-"), contains("\"pasteleriaId\":\""));
         // Postulaciones no cambió el rol directo en la tabla de usuarios
-        assertThat(db.queryForObject("select rol::text from emprendulce.usuarios where id = ?::uuid", String.class, ANDREA)).isEqualTo("cliente");
+        assertThat(db.queryForObject("select rol::text from usuarios.usuarios where id = ?::uuid", String.class, ANDREA)).isEqualTo("cliente");
         // Su pastelería quedó en Maipú
-        var pa = db.queryForMap("select nombre, comuna, round(ST_Y(ubicacion::geometry)::numeric, 2) lat, historia from emprendulce.pastelerias where slug = 'dulzura-andina'");
+        var pa = db.queryForMap("select nombre, comuna, round(ST_Y(ubicacion::geometry)::numeric, 2) lat, historia from catalogo.pastelerias where slug = 'dulzura-andina'");
         assertThat(pa.get("comuna")).isEqualTo("Maipú");
         assertThat(pa.get("lat").toString()).isEqualTo("-33.51");
         assertThat(pa.get("historia")).isEqualTo("Queques y alfajores artesanales");
@@ -171,7 +171,7 @@ class PostulacionesTest {
         var admin = como("fb-admin-001");
         var r = mvc.perform(post("/postulaciones").with(camila).contentType(MediaType.APPLICATION_JSON).content(form(CAMILA, "Pastelería Dulzura Andina", "76543210-3")))
                    .andExpect(status().isCreated()).andReturn();
-        idCamila = db.queryForObject("select id::text from emprendulce.postulaciones where usuario_id = ?::uuid and estado = 'recibida'", String.class, CAMILA);
+        idCamila = db.queryForObject("select id::text from postulaciones.postulaciones where usuario_id = ?::uuid and estado = 'recibida'", String.class, CAMILA);
         mvc.perform(patch("/postulaciones/admin/" + idCamila).with(admin).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"aprobar\":false,\"motivo\":\"Falta la resolución sanitaria vigente del local.\"}"))
            .andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("rechazada"));
@@ -181,7 +181,7 @@ class PostulacionesTest {
         // Puede volver a postular; y si la aprueban, el nombre repetido recibe otra dirección corta
         mvc.perform(post("/postulaciones").with(camila).contentType(MediaType.APPLICATION_JSON).content(form(CAMILA, "Pastelería Dulzura Andina", "76543210-3")))
            .andExpect(status().isCreated());
-        String nueva = db.queryForObject("select id::text from emprendulce.postulaciones where usuario_id = ?::uuid and estado = 'recibida'", String.class, CAMILA);
+        String nueva = db.queryForObject("select id::text from postulaciones.postulaciones where usuario_id = ?::uuid and estado = 'recibida'", String.class, CAMILA);
         mvc.perform(patch("/postulaciones/admin/" + nueva).with(admin).contentType(MediaType.APPLICATION_JSON).content("{\"aprobar\":true}"))
            .andExpect(jsonPath("$.datos.slug").value("dulzura-andina-2"));
         mvc.perform(get("/postulaciones/admin?revisadas=true").with(admin)).andExpect(jsonPath("$.postulaciones", hasSize(greaterThanOrEqualTo(3))));

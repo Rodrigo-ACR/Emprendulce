@@ -33,8 +33,9 @@ public class PanelProductos {
         this.catalogo = catalogo;
     }
 
+    /** Un producto en la lista del panel. promedio y resenas: sus reseñas publicadas (la app muestra las estrellas). */
     public record FilaPanel(String id, String nombre, String foto, String categoria, String icono, boolean visible,
-                            boolean vegano, int precioDesde, int tamanos) {}
+                            boolean vegano, int precioDesde, int tamanos, double promedio, int resenas) {}
 
     public record Edicion(String id, String nombre, String descripcion, String foto, int categoriaId, boolean esVegano, boolean sinGluten,
                           boolean personalizable, int diasAnticipo, boolean visible, List<Tamano> tamanos, List<Integer> alergenos) {}
@@ -43,21 +44,24 @@ public class PanelProductos {
     public List<FilaPanel> listar(UUID pasteleria) {
         return db.query("""
                 select pr.id, pr.nombre, pr.foto, c.nombre categoria, c.icono, pr.visible, pr.es_vegano,
-                       coalesce(min(t.precio), 0) precio_desde, count(t.id) tamanos
-                from emprendulce.productos pr
-                join emprendulce.categorias c on c.id = pr.categoria_id
-                left join emprendulce.tamanos_producto t on t.producto_id = pr.id
+                       coalesce(min(t.precio), 0) precio_desde, count(t.id) tamanos,
+                       (select coalesce(round(avg(r.estrellas), 1), 0) from catalogo.resenas r where r.producto_id = pr.id and r.estado = 'publicada') promedio,
+                       (select count(*) from catalogo.resenas r where r.producto_id = pr.id and r.estado = 'publicada') resenas
+                from catalogo.productos pr
+                join catalogo.categorias c on c.id = pr.categoria_id
+                left join catalogo.tamanos_producto t on t.producto_id = pr.id
                 where pr.pasteleria_id = :pasteleria and pr.eliminado_en is null
                 group by pr.id, c.id order by pr.creado_en desc""",
                 new MapSqlParameterSource("pasteleria", pasteleria),
                 (r, i) -> new FilaPanel(r.getString("id"), r.getString("nombre"), r.getString("foto"), r.getString("categoria"),
-                        r.getString("icono"), r.getBoolean("visible"), r.getBoolean("es_vegano"), r.getInt("precio_desde"), r.getInt("tamanos")));
+                        r.getString("icono"), r.getBoolean("visible"), r.getBoolean("es_vegano"), r.getInt("precio_desde"), r.getInt("tamanos"),
+                        r.getDouble("promedio"), r.getInt("resenas")));
     }
 
     /** Un producto propio para el formulario de edición. Si es de otra pastelería, responde como si no existiera. */
     public Edicion leer(UUID pasteleria, UUID id) {
         var filas = db.query("""
-                select * from emprendulce.productos where id = :id and pasteleria_id = :pasteleria and eliminado_en is null""",
+                select * from catalogo.productos where id = :id and pasteleria_id = :pasteleria and eliminado_en is null""",
                 new MapSqlParameterSource("id", id).addValue("pasteleria", pasteleria),
                 (r, i) -> new Edicion(r.getString("id"), r.getString("nombre"), r.getString("descripcion"), r.getString("foto"), r.getInt("categoria_id"),
                         r.getBoolean("es_vegano"), r.getBoolean("sin_gluten"), r.getBoolean("personalizable"),
@@ -74,7 +78,7 @@ public class PanelProductos {
         auditar(uid);
         revisarCategoriaYAlergenos(f);
         UUID id = db.queryForObject("""
-                insert into emprendulce.productos (pasteleria_id, categoria_id, nombre, descripcion, es_vegano, sin_gluten, personalizable, dias_anticipo)
+                insert into catalogo.productos (pasteleria_id, categoria_id, nombre, descripcion, es_vegano, sin_gluten, personalizable, dias_anticipo)
                 values (:pasteleria, :cat, :nombre, :desc, :vegano, :gluten, :personal, :anticipo) returning id""",
                 datos(f).addValue("pasteleria", pasteleria), UUID.class);
         for (TamanoForm t : f.tamanos()) insertarTamano(id, t);
@@ -92,7 +96,7 @@ public class PanelProductos {
         auditar(uid);
         revisarCategoriaYAlergenos(f);
         int n = db.update("""
-                update emprendulce.productos set categoria_id = :cat, nombre = :nombre, descripcion = :desc, es_vegano = :vegano,
+                update catalogo.productos set categoria_id = :cat, nombre = :nombre, descripcion = :desc, es_vegano = :vegano,
                        sin_gluten = :gluten, personalizable = :personal, dias_anticipo = :anticipo,
                        embedding = null   -- así Miga vuelve a calcular su búsqueda por significado con los datos nuevos
                 where id = :id and pasteleria_id = :pasteleria and eliminado_en is null""",
@@ -100,11 +104,11 @@ public class PanelProductos {
         if (n == 0) throw noExiste();
 
         Set<UUID> guardados = new HashSet<>(db.queryForList(
-                "select id from emprendulce.tamanos_producto where producto_id = :id", new MapSqlParameterSource("id", id), UUID.class));
+                "select id from catalogo.tamanos_producto where producto_id = :id", new MapSqlParameterSource("id", id), UUID.class));
         Set<UUID> quedan = new HashSet<>();
         for (TamanoForm t : f.tamanos()) {
             if (t.id() != null && guardados.contains(t.id())) {
-                db.update("update emprendulce.tamanos_producto set nombre = :nombre, porciones = :porciones, precio = :precio where id = :tid",
+                db.update("update catalogo.tamanos_producto set nombre = :nombre, porciones = :porciones, precio = :precio where id = :tid",
                         new MapSqlParameterSource("nombre", t.nombre().strip()).addValue("porciones", t.porciones())
                                 .addValue("precio", t.precio()).addValue("tid", t.id()));
                 quedan.add(t.id());
@@ -115,12 +119,12 @@ public class PanelProductos {
         for (UUID quitar : guardados) {
             if (quedan.contains(quitar)) continue;
             try {
-                db.update("delete from emprendulce.tamanos_producto where id = :tid", new MapSqlParameterSource("tid", quitar));
+                db.update("delete from catalogo.tamanos_producto where id = :tid", new MapSqlParameterSource("tid", quitar));
             } catch (DataIntegrityViolationException e) {
                 throw new ErrorNegocio(HttpStatus.CONFLICT, "Uno de los tamaños que quitaste ya tiene pedidos. Déjalo y cambia solo su precio.");
             }
         }
-        db.update("delete from emprendulce.producto_alergenos where producto_id = :id", new MapSqlParameterSource("id", id));
+        db.update("delete from catalogo.producto_alergenos where producto_id = :id", new MapSqlParameterSource("id", id));
         guardarAlergenos(id, f.listaAlergenos());
     }
 
@@ -128,7 +132,7 @@ public class PanelProductos {
     @Transactional
     public void cambiarVisible(UUID pasteleria, String uid, UUID id, boolean visible) {
         auditar(uid);
-        int n = db.update("update emprendulce.productos set visible = :v where id = :id and pasteleria_id = :pasteleria and eliminado_en is null",
+        int n = db.update("update catalogo.productos set visible = :v where id = :id and pasteleria_id = :pasteleria and eliminado_en is null",
                 new MapSqlParameterSource("v", visible).addValue("id", id).addValue("pasteleria", pasteleria));
         if (n == 0) throw noExiste();
     }
@@ -140,7 +144,7 @@ public class PanelProductos {
     @Transactional
     public void eliminar(UUID pasteleria, String uid, UUID id) {
         auditar(uid);
-        int n = db.update("update emprendulce.productos set eliminado_en = now(), visible = false where id = :id and pasteleria_id = :pasteleria and eliminado_en is null",
+        int n = db.update("update catalogo.productos set eliminado_en = now(), visible = false where id = :id and pasteleria_id = :pasteleria and eliminado_en is null",
                 new MapSqlParameterSource("id", id).addValue("pasteleria", pasteleria));
         if (n == 0) throw noExiste();
     }
@@ -161,10 +165,10 @@ public class PanelProductos {
 
     /** Revisa que la categoría y los alérgenos existan, y que no haya dos tamaños con el mismo nombre. */
     private void revisarCategoriaYAlergenos(ProductoForm f) {
-        Integer cat = db.queryForObject("select count(*) from emprendulce.categorias where id = :id", Map.of("id", f.categoriaId()), Integer.class);
+        Integer cat = db.queryForObject("select count(*) from catalogo.categorias where id = :id", Map.of("id", f.categoriaId()), Integer.class);
         if (cat == null || cat == 0) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Esa categoría no existe.");
         if (!f.listaAlergenos().isEmpty()) {
-            Integer n = db.queryForObject("select count(*) from emprendulce.alergenos where id in (:ids)", Map.of("ids", f.listaAlergenos()), Integer.class);
+            Integer n = db.queryForObject("select count(*) from catalogo.alergenos where id in (:ids)", Map.of("ids", f.listaAlergenos()), Integer.class);
             if (n == null || n != f.listaAlergenos().size()) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Uno de los alérgenos no existe.");
         }
         long distintos = f.tamanos().stream().map(t -> t.nombre().strip().toLowerCase()).distinct().count();
@@ -173,7 +177,7 @@ public class PanelProductos {
 
     /** Agrega un tamaño al producto. */
     private void insertarTamano(UUID producto, TamanoForm t) {
-        db.update("insert into emprendulce.tamanos_producto (producto_id, nombre, porciones, precio) values (:p, :nombre, :porciones, :precio)",
+        db.update("insert into catalogo.tamanos_producto (producto_id, nombre, porciones, precio) values (:p, :nombre, :porciones, :precio)",
                 new MapSqlParameterSource("p", producto).addValue("nombre", t.nombre().strip())
                         .addValue("porciones", t.porciones()).addValue("precio", t.precio()));
     }
@@ -181,7 +185,7 @@ public class PanelProductos {
     /** Guarda los alérgenos del producto. */
     private void guardarAlergenos(UUID producto, List<Integer> ids) {
         for (Integer a : ids) {
-            db.update("insert into emprendulce.producto_alergenos (producto_id, alergeno_id) values (:p, :a)",
+            db.update("insert into catalogo.producto_alergenos (producto_id, alergeno_id) values (:p, :a)",
                     new MapSqlParameterSource("p", producto).addValue("a", a));
         }
     }

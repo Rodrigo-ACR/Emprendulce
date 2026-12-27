@@ -64,7 +64,7 @@ class NotificacionesTest {
     void codigoEnModoPruebaGuardaElCorreoYRegistra() throws Exception {
         PropiedadesCorreo p = props("");
         Bitacora bitacora = mock(Bitacora.class);
-        Procesador pr = new Procesador(new Plantillas(p, JSON), new Brevo(RestClient.builder(), p), bitacora, p);
+        Procesador pr = new Procesador(new Plantillas(p, JSON), new Brevo(RestClient.builder(), p), bitacora, p, mock(cl.emprendulce.notificaciones.push.Avisos.class));
 
         pr.procesar(evento("CODIGO_SOLICITADO", "Camila Soto"));
 
@@ -84,7 +84,7 @@ class NotificacionesTest {
         PropiedadesCorreo p = props("");
         Bitacora bitacora = mock(Bitacora.class);
         Brevo brevo = mock(Brevo.class);
-        Procesador pr = new Procesador(new Plantillas(p, JSON), brevo, bitacora, p);
+        Procesador pr = new Procesador(new Plantillas(p, JSON), brevo, bitacora, p, mock(cl.emprendulce.notificaciones.push.Avisos.class));
         pr.procesar(evento("CODIGO_FALLIDO", "Camila"));
         pr.procesar(evento("BLOQUEO_15_MIN", "Camila"));
         pr.procesar(evento("TIPO_NUEVO_DESCONOCIDO", "Camila"));
@@ -106,7 +106,7 @@ class NotificacionesTest {
                 .andExpect(jsonPath("$.subject").value("Nuevo ingreso a tu cuenta de Emprendulce"))
                 .andRespond(withSuccess("{\"messageId\":\"<abc@brevo>\"}", MediaType.APPLICATION_JSON));
         Bitacora bitacora = mock(Bitacora.class);
-        new Procesador(new Plantillas(p, JSON), new Brevo(b, p), bitacora, p).procesar(evento("DISPOSITIVO_NUEVO", "Camila"));
+        new Procesador(new Plantillas(p, JSON), new Brevo(b, p), bitacora, p, mock(cl.emprendulce.notificaciones.push.Avisos.class)).procesar(evento("DISPOSITIVO_NUEVO", "Camila"));
         brevoFalso.verify();
         verify(bitacora).correo("u-1", "camila@gmail.com", "03-nuevo-ingreso", "enviado", "<abc@brevo>");
     }
@@ -117,7 +117,7 @@ class NotificacionesTest {
         RestClient.Builder b = RestClient.builder();
         MockRestServiceServer.bindTo(b).build().expect(requestTo("https://api.brevo.com/v3/smtp/email")).andRespond(withUnauthorizedRequest());
         Bitacora bitacora = mock(Bitacora.class);
-        Procesador pr = new Procesador(new Plantillas(p, JSON), new Brevo(b, p), bitacora, p);
+        Procesador pr = new Procesador(new Plantillas(p, JSON), new Brevo(b, p), bitacora, p, mock(cl.emprendulce.notificaciones.push.Avisos.class));
         assertThatThrownBy(() -> pr.procesar(evento("USUARIO_REGISTRADO", "Camila"))).isInstanceOf(Exception.class);
         verify(bitacora).correo("u-1", "camila@gmail.com", "01-bienvenida", "fallido", null);
     }
@@ -140,7 +140,7 @@ class NotificacionesTest {
     void pedidoPagadoMandaBoletaALaClientaYAvisoALaPasteleria() throws Exception {
         PropiedadesCorreo p = props("");
         Bitacora bitacora = mock(Bitacora.class);
-        Procesador pr = new Procesador(new Plantillas(p, JSON), new Brevo(RestClient.builder(), p), bitacora, p);
+        Procesador pr = new Procesador(new Plantillas(p, JSON), new Brevo(RestClient.builder(), p), bitacora, p, mock(cl.emprendulce.notificaciones.push.Avisos.class));
         pr.procesarPedido(Map.ofEntries(Map.entry("tipo", "PEDIDO_PAGADO"), Map.entry("pedido", "ED-20512"), Map.entry("fecha", "2026-12-21T19:54:00Z"),
                 Map.entry("tipo_entrega", "retiro"), Map.entry("entrega_programada", "2026-12-24T17:00:00Z"), Map.entry("subtotal", 25790),
                 Map.entry("despacho", 0), Map.entry("comision", 2579), Map.entry("total", 25790), Map.entry("alergia_avisada", "Frutos secos"),
@@ -167,7 +167,7 @@ class NotificacionesTest {
     void postulacionesMandanLosCorreos10_11Y12() throws Exception {
         PropiedadesCorreo p = props("");
         Bitacora bitacora = mock(Bitacora.class);
-        Procesador pr = new Procesador(new Plantillas(p, JSON), new Brevo(RestClient.builder(), p), bitacora, p);
+        Procesador pr = new Procesador(new Plantillas(p, JSON), new Brevo(RestClient.builder(), p), bitacora, p, mock(cl.emprendulce.notificaciones.push.Avisos.class));
         pr.procesarPostulacion(Map.of("tipo", "POSTULACION_RECIBIDA", "postulacion", "P-00012", "correo", "andrea@gmail.com",
                 "nombre", "Andrea Pérez", "numero", "P-00012", "pasteleria", "Dulzura Andina", "comuna", "Maipú"));
         pr.procesarPostulacion(Map.of("tipo", "POSTULACION_APROBADA", "postulacion", "P-00012", "correo", "andrea@gmail.com",
@@ -189,7 +189,7 @@ class NotificacionesTest {
     void correosDeLosEstadosDelPedido() throws Exception {
         PropiedadesCorreo p = props("");
         Bitacora bitacora = mock(Bitacora.class);
-        Procesador pr = new Procesador(new Plantillas(p, JSON), new Brevo(RestClient.builder(), p), bitacora, p);
+        Procesador pr = new Procesador(new Plantillas(p, JSON), new Brevo(RestClient.builder(), p), bitacora, p, mock(cl.emprendulce.notificaciones.push.Avisos.class));
         // Datos comunes de un pedido (como los manda Pedidos)
         java.util.function.Function<String, Map<String, Object>> ev = tipo -> Map.ofEntries(Map.entry("tipo", tipo), Map.entry("pedido", "ED-777"),
                 Map.entry("tipo_entrega", "despacho"), Map.entry("entrega_programada", "2026-12-24T17:00:00Z"), Map.entry("total", 15990),

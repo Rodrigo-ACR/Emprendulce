@@ -2,7 +2,7 @@
    EMPRENDULCE, archivo 04: triggers
    Reglas que la base de datos cumple sola, aunque un microservicio se equivoque.
    ===================================================================== */
-SET search_path TO emprendulce, public;
+SET search_path TO emprendulce, usuarios, catalogo, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, public;
 
 /* ---------------------------------------------------------------------
    1. Fecha de actualización automática

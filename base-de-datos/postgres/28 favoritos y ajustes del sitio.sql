@@ -6,7 +6,7 @@
      a cualquier servidor sin perder la configuración (Archivos copia lo del disco la primera vez).
    Se puede correr más de una vez.
    ===================================================================== */
-SET search_path TO emprendulce, public;
+SET search_path TO archivos, emprendulce, usuarios, catalogo, pedidos, inventario, merma, postulaciones, miga, auditoria, public;   -- vale antes y después del archivo 30 (un esquema por servicio)
 
 -- 1. Ajustes del sitio: una fila por cosa ("banners", "portada"), con su contenido en JSON
 CREATE TABLE IF NOT EXISTS sitio_ajustes (

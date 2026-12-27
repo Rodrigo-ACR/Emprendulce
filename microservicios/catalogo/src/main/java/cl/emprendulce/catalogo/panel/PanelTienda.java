@@ -49,14 +49,14 @@ public class PanelTienda {
         var p = new MapSqlParameterSource("pa", pasteleria);
         List<Horario> horarios = db.query("""
                 select dia, to_char(abre, 'HH24:MI') abre, to_char(cierra, 'HH24:MI') cierra
-                from emprendulce.horarios where pasteleria_id = :pa order by dia""", p,
+                from catalogo.horarios where pasteleria_id = :pa order by dia""", p,
                 (r, i) -> new Horario(r.getInt("dia"), r.getString("abre"), r.getString("cierra")));
         // Los períodos cerrados de hoy en adelante (los pasados ya no importan)
         List<DiaCerrado> cerrados = db.query("""
-                select id::text, desde::text, hasta::text, motivo from emprendulce.dias_cerrados
+                select id::text, desde::text, hasta::text, motivo from catalogo.dias_cerrados
                 where pasteleria_id = :pa and hasta >= (now() at time zone 'America/Santiago')::date order by desde""", p,
                 (r, i) -> new DiaCerrado(r.getString(1), r.getString(2), r.getString(3), r.getString(4)));
-        return db.queryForObject("select * from emprendulce.pastelerias where id = :pa", p,
+        return db.queryForObject("select * from catalogo.pastelerias where id = :pa", p,
                 (r, i) -> new Tienda(r.getString("nombre"), r.getString("slug"), r.getString("direccion"), r.getString("comuna"),
                         r.getString("historia"), r.getString("foto_chef"), r.getString("foto_local"), r.getString("tema"),
                         r.getDouble("radio_despacho_km"), r.getInt("costo_despacho"), r.getBoolean("verificada"), horarios,
@@ -86,7 +86,7 @@ public class PanelTienda {
 
         // 2. Datos de la pastelería
         db.update("""
-                update emprendulce.pastelerias
+                update catalogo.pastelerias
                 set historia = :historia, tema = :tema, radio_despacho_km = :radio, costo_despacho = :costo,
                     instagram = :instagram, whatsapp = :whatsapp, pausada = :pausada, mensaje_pausa = :mensaje, actualizado_en = now()
                 where id = :pa""",
@@ -97,9 +97,9 @@ public class PanelTienda {
                         .addValue("pa", pasteleria));
 
         // 3. Horarios nuevos
-        db.update("delete from emprendulce.horarios where pasteleria_id = :pa", Map.of("pa", pasteleria));
+        db.update("delete from catalogo.horarios where pasteleria_id = :pa", Map.of("pa", pasteleria));
         for (TiendaForm.HorarioForm h : f.horarios()) {
-            db.update("insert into emprendulce.horarios (pasteleria_id, dia, abre, cierra) values (:pa, :dia, :abre::time, :cierra::time)",
+            db.update("insert into catalogo.horarios (pasteleria_id, dia, abre, cierra) values (:pa, :dia, :abre::time, :cierra::time)",
                     new MapSqlParameterSource("pa", pasteleria).addValue("dia", h.dia()).addValue("abre", h.abre()).addValue("cierra", h.cierra()));
         }
         return leer(pasteleria);
@@ -126,23 +126,23 @@ public class PanelTienda {
         if (motivo != null && motivo.isEmpty()) motivo = null;
         // 3. Se bloquea la pastelería un momento para que dos pestañas no agreguen a la vez
         var p = new MapSqlParameterSource("pa", pasteleria).addValue("desde", desde).addValue("hasta", hasta).addValue("motivo", motivo);
-        db.queryForObject("select id from emprendulce.pastelerias where id = :pa for update", p, UUID.class);
+        db.queryForObject("select id from catalogo.pastelerias where id = :pa for update", p, UUID.class);
         Integer choques = db.queryForObject("""
-                select count(*) from emprendulce.dias_cerrados
+                select count(*) from catalogo.dias_cerrados
                 where pasteleria_id = :pa and desde <= :hasta and hasta >= :desde""", p, Integer.class);
         if (choques != null && choques > 0) throw new ErrorNegocio(HttpStatus.CONFLICT, "Esas fechas chocan con otro período cerrado.");
         Integer futuros = db.queryForObject("""
-                select count(*) from emprendulce.dias_cerrados
+                select count(*) from catalogo.dias_cerrados
                 where pasteleria_id = :pa and hasta >= (now() at time zone 'America/Santiago')::date""", p, Integer.class);
         if (futuros != null && futuros >= MAXIMO_CERRADOS) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Puedes tener hasta 10 períodos cerrados.");
-        db.update("insert into emprendulce.dias_cerrados (pasteleria_id, desde, hasta, motivo) values (:pa, :desde, :hasta, :motivo)", p);
+        db.update("insert into catalogo.dias_cerrados (pasteleria_id, desde, hasta, motivo) values (:pa, :desde, :hasta, :motivo)", p);
         return leer(pasteleria);
     }
 
     /** Borra un período cerrado (solo si es de esta pastelería; si no, "no existe"). */
     @Transactional
     public Tienda borrarCerrado(UUID pasteleria, UUID id) {
-        int n = db.update("delete from emprendulce.dias_cerrados where id = :id and pasteleria_id = :pa", Map.of("id", id, "pa", pasteleria));
+        int n = db.update("delete from catalogo.dias_cerrados where id = :id and pasteleria_id = :pa", Map.of("id", id, "pa", pasteleria));
         if (n == 0) throw new ErrorNegocio(HttpStatus.NOT_FOUND, "Ese período no existe.");
         return leer(pasteleria);
     }

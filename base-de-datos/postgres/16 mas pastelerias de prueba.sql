@@ -6,7 +6,7 @@
    Se puede correr más de una vez: lo que ya existe no se repite.
    No correr en producción.
    ===================================================================== */
-SET search_path TO emprendulce, public;
+SET search_path TO emprendulce, usuarios, catalogo, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, public;   -- vale antes y después del archivo 30 (un esquema por servicio)
 
 -- ---------- Dueñas y dueños de las pastelerías nuevas ----------
 -- Son cuentas de prueba: no tienen cuenta en Firebase, así que no pueden iniciar sesión.

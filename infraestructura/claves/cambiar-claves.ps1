@@ -55,6 +55,7 @@ $nuevas = [ordered]@{
     PG_CLAVE_POSTULACIONES = NuevaClave
     PG_CLAVE_REPORTES      = NuevaClave
     PG_CLAVE_MIGA          = NuevaClave
+    PG_CLAVE_PRODUCCION    = NuevaClave
 }
 
 # El docker-compose nuevo exige las claves por servicio. Mientras el .env no las tenga,
@@ -87,7 +88,9 @@ $sql = @"
 \set c_postulaciones '$($nuevas.PG_CLAVE_POSTULACIONES)'
 \set c_reportes '$($nuevas.PG_CLAVE_REPORTES)'
 \set c_miga '$($nuevas.PG_CLAVE_MIGA)'
+\set c_produccion '$($nuevas.PG_CLAVE_PRODUCCION)'
 \i /docker-entrypoint-initdb.d/roles/permisos.sql
+\i '/docker-entrypoint-initdb.d/32 produccion del dia.sql'
 ALTER ROLE "$pgUsuario" PASSWORD '$($nuevas.PG_CLAVE)';
 "@
 # Saltos de línea de Linux para psql

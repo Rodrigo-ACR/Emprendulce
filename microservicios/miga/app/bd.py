@@ -14,9 +14,10 @@ log = logging.getLogger("miga.bd")
 
 
 def _preparar(conexion):
-    """Esta parte se corre en cada conexión nueva: habilita el tipo vector y usa el esquema emprendulce."""
+    """Esta parte se corre en cada conexión nueva: habilita el tipo vector y busca las tablas en los esquemas de cada servicio."""
+    # El tipo vector está en el esquema común (emprendulce); las tablas, en el esquema de su servicio (archivo 30)
+    conexion.execute("set search_path to miga, catalogo, usuarios, emprendulce, public")
     register_vector(conexion)
-    conexion.execute("set search_path to emprendulce, public")
     conexion.commit()
 
 

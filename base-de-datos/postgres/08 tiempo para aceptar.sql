@@ -5,7 +5,7 @@
    o no siempre está en el local). Por defecto quedan 15.
    Se puede correr sobre una base que ya existe: no borra nada.
    ===================================================================== */
-SET search_path TO emprendulce, public;
+SET search_path TO emprendulce, usuarios, catalogo, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, public;
 
 -- Esta parte agrega la columna (si ya existe, no hace nada)
 ALTER TABLE pastelerias

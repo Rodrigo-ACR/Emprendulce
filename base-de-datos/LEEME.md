@@ -18,11 +18,37 @@ Todo es gratis: PostgreSQL, PostGIS, pgvector, MongoDB Community, Redis y Kafka 
 | `postgres/07` a `10` | Más datos de prueba, tiempo para aceptar, postulaciones completas y reseñas reportadas |
 | `postgres/11 pagos seguros.sql` | Un solo pago aprobado por pedido, estados `por_confirmar` y `reembolso_pendiente` (auditoría 1 y 2) |
 | `postgres/12 usuarios por servicio.sh` | Crea un usuario de PostgreSQL por microservicio al crear la base (auditoría 6) |
+| `postgres/13` a `29` | Cambios y datos que se fueron agregando (fotos, favoritos, cifrado, reseñas, etc.) |
+| `postgres/30 esquemas por servicio.sql` | Separa las tablas en un esquema por microservicio (ver abajo) |
+| `postgres/31 mas resenas reportadas.sql` | Datos de prueba para la moderación de reseñas |
+| `postgres/32 produccion del dia.sql` | Esquema `produccion` (producción del día de la app) y permisos de `ed_produccion` |
+| `postgres/33 inventario en la app.sql` | Permisos de `ed_produccion` sobre el inventario e insumos de prueba para la app |
+| `postgres/34 aviso antes de vencer.sql` | Columna para avisar una sola vez a la pastelería que un pedido está por vencer |
 | `postgres/roles/permisos.sql` | Qué puede leer y escribir cada microservicio (lo usan el `.sh` y `cambiar-claves.ps1`) |
 | `mongodb/01 colecciones.js` | Colecciones con validador: Miga, notificaciones, correos, seguridad, merma |
+| `mongodb/03 avisos al celular.js` | Colección `dispositivos_push` y tipos nuevos de avisos en `notificaciones` |
 | `redis/claves de redis.md` | Todas las claves, cuánto duran y el flujo de la verificación en dos pasos |
 
-Los archivos de PostgreSQL ya se probaron en un PostgreSQL 16 con PostGIS y pgvector: corren sin errores y las 13 pruebas del archivo 06 pasan.
+## Un esquema por microservicio
+
+Desde el archivo 30 hay una sola base PostgreSQL, pero cada microservicio tiene su propio esquema:
+
+| Esquema | Tablas | Dueño |
+|---|---|---|
+| `usuarios` | usuarios, direcciones, sesiones_dispositivo, codigos_respaldo | Usuarios (direcciones las escribe Pedidos) |
+| `catalogo` | pastelerias, productos, categorias, alergenos, tamanos_producto, producto_alergenos, horarios, dias_cerrados, favoritos, resenas | Catálogo |
+| `archivos` | producto_fotos, sitio_ajustes | Archivos |
+| `pedidos` | pedidos, pedido_items, pedido_estados, pagos, cotizaciones | Pedidos |
+| `inventario` | ingredientes, receta_items | App (Producción) |
+| `merma` | packs_merma | Producción (Merma Cero, app) |
+| `postulaciones` | postulaciones | Postulaciones |
+| `miga` | miga_documentos | Miga |
+| `auditoria` | auditoria | Solo los triggers |
+| `produccion` | tandas | Producción (app) |
+
+El esquema `emprendulce` quedó para lo común (extensiones y funciones de los triggers). Cada servicio escribe en su esquema y solo lee lo que necesita de los otros. Ningún otro servicio puede leer `rut`, `rut_huella`, `telefono` ni `totp_secreto` de `usuarios.usuarios`, ni `rut` ni `rut_huella` de `catalogo.pastelerias` (Postulaciones sí, porque revisa que el RUT no se repita).
+
+Los archivos de PostgreSQL ya se probaron en un PostgreSQL 16 con PostGIS y pgvector: corren sin errores y las 13 pruebas del archivo 06 pasan. También se probó crear todo desde cero, del 01 al 30.
 
 ## Camino recomendado: Docker (todo en 3 pasos)
 
@@ -41,7 +67,7 @@ La primera vez arma la imagen de PostgreSQL con PostGIS y pgvector, crea las tab
 
 ```
 docker compose ps
-docker exec -it ed-postgres psql -U emprendulce -d emprendulce -c "select nombre, promedio_estrellas from emprendulce.pastelerias;"
+docker exec -it ed-postgres psql -U emprendulce -d emprendulce -c "select nombre, promedio_estrellas from catalogo.pastelerias;"
 ```
 
 Conexiones para los microservicios (desde tu PC):

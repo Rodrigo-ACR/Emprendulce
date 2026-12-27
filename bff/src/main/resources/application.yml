@@ -81,6 +81,22 @@ spring:
               filters:
                 - StripPrefix=1
 
+            # Producción del día, Merma Cero y Ganancias (solo la app de pastelerías). Todo pide sesión.
+            - id: produccion
+              uri: ${PRODUCCION_URI:http://localhost:8088}
+              predicates:
+                - Path=/api/produccion/**,/api/merma/**,/api/ganancias/**,/api/inventario/**
+              filters:
+                - StripPrefix=1
+
+            # Avisos al celular y su historial (microservicio Notificaciones). Todo pide sesión.
+            - id: notificaciones
+              uri: ${NOTIFICACIONES_URI:http://localhost:8085}
+              predicates:
+                - Path=/api/notificaciones/**
+              filters:
+                - StripPrefix=1
+
             # Miga, la asistente (Python FastAPI). Todo pide sesión.
             - id: miga
               uri: ${MIGA_URI:http://localhost:8090}

@@ -1,12 +1,26 @@
-# Microservicio de Notificaciones: escucha Kafka y manda correos con Brevo.
+# Microservicio de Notificaciones: escucha Kafka, manda correos con Brevo y avisos al celular con Firebase Cloud Messaging.
 server:
   port: 8085
+  error:
+    include-message: never
 
 spring:
   application:
     name: notificaciones
   mongodb:
     uri: ${MONGO_URI:mongodb://localhost:27017/emprendulce}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PUERTO:6379}
+      password: ${REDIS_CLAVE:}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: https://securetoken.google.com/${FIREBASE_PROJECT_ID:proyecto-sin-configurar}
+          jwk-set-uri: ${JWK_URI:https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com}
+          audiences: ${FIREBASE_PROJECT_ID:proyecto-sin-configurar}
   kafka:
     bootstrap-servers: ${KAFKA:localhost:9092}
     consumer:
@@ -21,10 +35,14 @@ emprendulce:
     url-web: ${URL_WEB:http://localhost:5173}
     url-imagenes: ${URL_IMAGENES:http://localhost:5173/correos/img}
     carpeta-prueba: ${CARPETA_PRUEBA:correos-de-prueba}
+  push:
+    # Llave de la cuenta de servicio de Firebase (JSON). Si el archivo no existe = modo prueba (no manda nada, solo registra)
+    cuenta-servicio: ${FCM_CUENTA_SERVICIO:claves/firebase/cuenta-servicio.json}
   kafka:
     tema-seguridad: seguridad.eventos
     tema-pedidos: pedidos.eventos
     tema-postulaciones: postulaciones.eventos
+    tema-produccion: produccion.eventos
 
 management:
   endpoints:

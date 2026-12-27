@@ -5,7 +5,7 @@
    Solo cambia las cuentas que todavía tienen el avatar de siempre (usuario-11),
    así no pisa uno que alguien ya eligió desde "Mis datos". Se puede correr más de una vez.
    ===================================================================== */
-SET search_path TO emprendulce, public;
+SET search_path TO emprendulce, usuarios, catalogo, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, public;   -- vale antes y después del archivo 30 (un esquema por servicio)
 
 -- Esta parte junta, por cada cuenta, el avatar que le toca
 WITH elegidos(firebase_uid, avatar) AS (VALUES

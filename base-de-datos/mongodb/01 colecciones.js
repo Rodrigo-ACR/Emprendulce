@@ -75,7 +75,8 @@ db.createCollection('correos_enviados', {
       plantilla: { enum: ['01-bienvenida', '02-codigo', '03-nuevo-ingreso', '04-recuperar', '05-pedido-confirmado',
                           '06-pedido-listo', '07-cotizacion', '08-resena', '09-packs-cerca', '10-postulacion-recibida',
                           '11-postulacion-aprobada', '12-postulacion-rechazada', '13-pedido-nuevo',
-                          '14-resumen-semanal', '15-dos-pasos-activada'] },
+                          '14-resumen-semanal', '15-dos-pasos-activada', '16-pedido-aceptado', '17-pedido-en-camino',
+                          '18-pedido-rechazado'] },
       estado:    { enum: ['en_cola', 'enviado', 'rebotado', 'fallido'] },
       id_brevo:  { bsonType: 'string' },
       creado_en: { bsonType: 'date' }

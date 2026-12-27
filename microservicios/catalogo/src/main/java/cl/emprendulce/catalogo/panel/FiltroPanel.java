@@ -64,7 +64,7 @@ public class FiltroPanel implements HandlerInterceptor {
             return negar(resp, 401, "Falta la verificación en dos pasos.");
         }
         // 2b. ¿Su pastelería sigue activa? (la tabla de pastelerías es de este servicio hasta que exista Tiendas)
-        List<UUID> ids = db.query("select id from emprendulce.pastelerias where id = :id and estado <> 'suspendida'",
+        List<UUID> ids = db.query("select id from catalogo.pastelerias where id = :id and estado <> 'suspendida'",
                 new MapSqlParameterSource("id", pasteleria), (r, i) -> r.getObject("id", UUID.class));
         if (ids.isEmpty()) {
             return negar(resp, 403, "Esta parte es solo para pastelerías.");

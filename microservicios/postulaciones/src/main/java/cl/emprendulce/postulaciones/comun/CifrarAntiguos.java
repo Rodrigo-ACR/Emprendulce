@@ -44,13 +44,13 @@ public class CifrarAntiguos implements ApplicationRunner {
         int total = 0;
         while (true) {
             List<Map<String, Object>> filas = db.queryForList("""
-                    select id, rut, telefono from emprendulce.postulaciones
+                    select id, rut, telefono from postulaciones.postulaciones
                     where (rut <> '' and rut not like 'v1:%') or (telefono <> '' and telefono not like 'v1:%') limit 200""", Map.of());
             if (filas.isEmpty()) return total;
             for (Map<String, Object> f : filas) {
                 String rut = (String) f.get("rut");
                 boolean plano = rut != null && !rut.isEmpty() && !Cifrado.esCifrado(rut);
-                db.update("update emprendulce.postulaciones set rut = :rut, rut_huella = coalesce(:h, rut_huella), telefono = :tel where id = :id",
+                db.update("update postulaciones.postulaciones set rut = :rut, rut_huella = coalesce(:h, rut_huella), telefono = :tel where id = :id",
                         new MapSqlParameterSource("id", f.get("id")).addValue("rut", plano ? cifrado.cifrar(rut) : rut)
                                 .addValue("h", plano ? cifrado.huella(rut) : null).addValue("tel", cifrarSiFalta((String) f.get("telefono"))));
             }
@@ -63,11 +63,11 @@ public class CifrarAntiguos implements ApplicationRunner {
         int total = 0;
         while (true) {
             List<Map<String, Object>> filas = db.queryForList("""
-                    select id, rut from emprendulce.pastelerias where rut <> '' and rut not like 'v1:%' limit 200""", Map.of());
+                    select id, rut from catalogo.pastelerias where rut <> '' and rut not like 'v1:%' limit 200""", Map.of());
             if (filas.isEmpty()) return total;
             for (Map<String, Object> f : filas) {
                 String rut = (String) f.get("rut");
-                db.update("update emprendulce.pastelerias set rut = :rut, rut_huella = :h where id = :id",
+                db.update("update catalogo.pastelerias set rut = :rut, rut_huella = :h where id = :id",
                         new MapSqlParameterSource("id", f.get("id")).addValue("rut", cifrado.cifrar(rut)).addValue("h", cifrado.huella(rut)));
             }
             total += filas.size();

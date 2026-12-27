@@ -17,5 +17,8 @@ psql -v ON_ERROR_STOP=1 --username "${POSTGRES_USER}" --dbname "${POSTGRES_DB}" 
   -v c_usuarios="$PG_CLAVE_USUARIOS" -v c_catalogo="$PG_CLAVE_CATALOGO" -v c_pedidos="$PG_CLAVE_PEDIDOS" \
   -v c_archivos="$PG_CLAVE_ARCHIVOS" -v c_postulaciones="$PG_CLAVE_POSTULACIONES" \
   -v c_reportes="$PG_CLAVE_REPORTES" -v c_miga="$PG_CLAVE_MIGA" \
+  ${PG_CLAVE_PRODUCCION:+-v c_produccion="$PG_CLAVE_PRODUCCION"} \
   -f /docker-entrypoint-initdb.d/roles/permisos.sql
+# Producción (archivo 32) es opcional: si falta su clave, se agrega después con infraestructura/claves/agregar-produccion.ps1
+if [ -z "${PG_CLAVE_PRODUCCION:-}" ]; then echo "Sin PG_CLAVE_PRODUCCION: el servicio Producción se agrega después con agregar-produccion.ps1"; fi
 echo "Usuarios por microservicio listos."

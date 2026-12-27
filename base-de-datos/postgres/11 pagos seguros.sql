@@ -8,7 +8,7 @@
    - Columnas para los reintentos.
    Se puede correr sobre una base que ya existe: no borra nada.
    ===================================================================== */
-SET search_path TO emprendulce, public;
+SET search_path TO emprendulce, usuarios, catalogo, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, public;
 SET client_min_messages = warning;   -- sin avisos de "ya existe" al correrla de nuevo
 
 -- Estados nuevos del pago (cada ALTER TYPE va solo, fuera de una transacción)

@@ -33,14 +33,14 @@ public class Conciliacion {
     public void resolverPendientes() {
         // 1. Pedidos cancelados con plata cobrada: quedan para reembolso
         int sueltos = db.update("""
-                update emprendulce.pagos g set estado = 'reembolso_pendiente', revisar_en = now()
-                from emprendulce.pedidos pe
+                update pedidos.pagos g set estado = 'reembolso_pendiente', revisar_en = now()
+                from pedidos.pedidos pe
                 where pe.id = g.pedido_id and pe.estado = 'cancelado' and g.estado = 'aprobado'""", Map.of());
         if (sueltos > 0) log.warn("{} pagos de pedidos cancelados quedaron para reembolso", sueltos);
 
         // 2. Los que ya les toca intento
         List<Map<String, Object>> lista = db.queryForList("""
-                select id, estado::text estado from emprendulce.pagos
+                select id, estado::text estado from pedidos.pagos
                 where estado in ('por_confirmar', 'reembolso_pendiente') and revisar_en <= now()
                 order by revisar_en limit 20""", Map.of());
         for (Map<String, Object> p : lista) {

@@ -10,7 +10,7 @@
    Los datos que ya estaban sin cifrar los cifra cada servicio al partir (Usuarios y Postulaciones).
    Se puede correr más de una vez.
    ===================================================================== */
-SET search_path TO emprendulce, public;
+SET search_path TO emprendulce, usuarios, catalogo, archivos, pedidos, inventario, merma, postulaciones, miga, auditoria, public;   -- vale antes y después del archivo 30 (un esquema por servicio)
 
 -- 1. Quitar reglas que miran el contenido (con el dato cifrado ya no sirven)
 ALTER TABLE usuarios      DROP CONSTRAINT IF EXISTS usuarios_rut_formato;

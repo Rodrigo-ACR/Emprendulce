@@ -7,7 +7,7 @@ import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-/** Tabla emprendulce.usuarios. La contraseña no está aquí: la guarda Firebase. */
+/** Tabla usuarios.usuarios. La contraseña no está aquí: la guarda Firebase. */
 @Entity
 @Table(name = "usuarios")
 public class Usuario {
