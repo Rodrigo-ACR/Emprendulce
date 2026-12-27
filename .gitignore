@@ -1,5 +1,6 @@
 # Claves: nunca a GitHub
 .env
+infraestructura/claves/firebase/*.json
 .env.local
 **/.env
 
@@ -23,3 +24,5 @@ infraestructura/imagenes-correo/publico/
 *.log
 .vscode/
 .idea/
+
+infraestructura/claves/firebase/

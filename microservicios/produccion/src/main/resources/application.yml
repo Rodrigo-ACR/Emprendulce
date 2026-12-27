@@ -16,6 +16,11 @@ spring:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PUERTO:6379}
       password: ${REDIS_CLAVE}
+  kafka:
+    bootstrap-servers: ${KAFKA:localhost:9092}
+    producer:
+      properties:
+        max.block.ms: 3000          # si Kafka no está, no traba la petición más de 3 segundos
   security:
     oauth2:
       resourceserver:
@@ -23,6 +28,12 @@ spring:
           issuer-uri: https://securetoken.google.com/${FIREBASE_PROJECT_ID}
           jwk-set-uri: ${JWK_URI:https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com}
           audiences: ${FIREBASE_PROJECT_ID}
+
+emprendulce:
+  kafka:
+    tema-produccion: produccion.eventos
+  # Resumen de la mañana al celular (hora de Chile). "-" lo apaga.
+  resumen-cron: ${RESUMEN_CRON:0 0 8 * * *}
 
 management:
   endpoints:

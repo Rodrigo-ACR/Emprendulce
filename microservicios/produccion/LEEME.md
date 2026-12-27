@@ -47,6 +47,14 @@ El script inventa la clave de `ed_produccion`, crea el usuario, corre `32 produc
 - **Ganancias:** una venta es un pedido pagado que no se canceló, contado el día en que se hizo. Ventas = productos (sin despacho); ganancia = ventas - comisión; lo que recibe la pastelería = ganancia + despacho (el despacho lo hace ella). Las semanas del mes van 1-7, 8-14, 15-21 y 22-fin. Emprendulce paga los viernes.
 - **Inventario:** un insumo está por acabarse si el stock es igual o menor al mínimo. Lo que falta para mañana sale de las recetas (`receta_items`) por las unidades de los pedidos que se entregan mañana. La barra se ve llena con el doble del mínimo. Unidades: g, kg, ml, l o unidad. Máximo 200 insumos por pastelería.
 
+## Avisos al celular
+
+Publica en Kafka (tema `produccion.eventos`) y Notificaciones manda el aviso:
+- `INSUMO_POR_ACABARSE`: cuando un ajuste deja el stock en el mínimo o menos (y antes estaba sobre él). Una sola vez por cruce.
+- `RESUMEN_DEL_DIA`: todos los días a las 8:00 (hora de Chile), solo a las pastelerías activas con pedidos para hoy o insumos por acabarse. La hora se cambia con `RESUMEN_CRON` (formato cron de Spring; `-` lo apaga).
+
+Si Kafka no responde, se anota en el log y la petición sigue igual: un aviso nunca traba a la pastelería.
+
 ## Pruebas
 
 ```bash

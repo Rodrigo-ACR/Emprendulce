@@ -46,6 +46,9 @@ class ProduccionTest {
 
     @Autowired MockMvc mvc;
     @Autowired StringRedisTemplate redis;
+    @Autowired cl.emprendulce.produccion.avisos.ResumenDiario resumen;
+    /** Kafka de mentira: se revisa qué eventos se publicarían. */
+    @org.springframework.test.context.bean.override.mockito.MockitoBean org.springframework.kafka.core.KafkaTemplate<String, String> kafka;
 
     /** Conexión con la cuenta dueña, solo para preparar y limpiar datos (el servicio no la usa). */
     static JdbcTemplate dueña() {
@@ -266,6 +269,12 @@ class ProduccionTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.stock").value(0.0));
         mvc.perform(post("/inventario/" + id + "/ajuste").with(rosa()).contentType(MediaType.APPLICATION_JSON).content("{\"cantidad\":30}"))
                 .andExpect(jsonPath("$.stock").value(30.0));
+        // Bajar de 30 a 5 (mínimo 10) avisa al celular; volver a bajar ya no (ya estaba bajo el mínimo)
+        mvc.perform(post("/inventario/" + id + "/ajuste").with(rosa()).contentType(MediaType.APPLICATION_JSON).content("{\"cantidad\":-25}"))
+                .andExpect(jsonPath("$.stock").value(5.0));
+        mvc.perform(post("/inventario/" + id + "/ajuste").with(rosa()).contentType(MediaType.APPLICATION_JSON).content("{\"cantidad\":-1}"));
+        org.mockito.Mockito.verify(kafka, org.mockito.Mockito.times(1)).send(org.mockito.ArgumentMatchers.eq("produccion.eventos"), org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.argThat(m -> m.contains("INSUMO_POR_ACABARSE") && m.contains("\"insumo\":\"Prueba huevos\"") && m.contains("\"stock\":\"5\"") && m.contains("\"unidad\":\"unidades\"")));
 
         // 4. Editar y que otra persona no pueda
         mvc.perform(put("/inventario/" + id).with(rosa()).contentType(MediaType.APPLICATION_JSON)
@@ -279,6 +288,29 @@ class ProduccionTest {
         // 5. Borrar (también lo saca de la receta)
         mvc.perform(delete("/inventario/" + id).with(rosa())).andExpect(status().isNoContent());
         mvc.perform(delete("/inventario/" + id).with(rosa())).andExpect(status().isNotFound());
+    }
+
+    /** El resumen de la mañana: Rosa tiene un pedido aceptado para hoy, así que recibe aviso. */
+    @Test
+    void resumenDeLaManana() {
+        var lista = resumen.armar(LocalDate.now(CHILE));
+        var rosa = lista.stream().filter(r -> r.usuarioId().toString().equals("00000000-0000-0000-0000-000000000002")).findFirst().orElseThrow();
+        assertThat(rosa.pedidosHoy()).isGreaterThanOrEqualTo(1);
+        assertThat(rosa.productosHoy()).isGreaterThanOrEqualTo(1);
+        assertThat(rosa.insumosBajos().size()).isLessThanOrEqualTo(4);
+        resumen.mandar();
+        org.mockito.Mockito.verify(kafka, org.mockito.Mockito.atLeastOnce()).send(org.mockito.ArgumentMatchers.eq("produccion.eventos"),
+                org.mockito.ArgumentMatchers.eq("00000000-0000-0000-0000-000000000002"), org.mockito.ArgumentMatchers.contains("RESUMEN_DEL_DIA"));
+    }
+
+    /** Solo avisa al cruzar el mínimo hacia abajo. */
+    @Test
+    void cruzarElMinimo() {
+        assertThat(cl.emprendulce.produccion.inventario.Inventario.cruzoMinimo(30, 5, 10)).isTrue();
+        assertThat(cl.emprendulce.produccion.inventario.Inventario.cruzoMinimo(30, 10, 10)).isTrue();
+        assertThat(cl.emprendulce.produccion.inventario.Inventario.cruzoMinimo(8, 5, 10)).isFalse();
+        assertThat(cl.emprendulce.produccion.inventario.Inventario.cruzoMinimo(5, 30, 10)).isFalse();
+        assertThat(cl.emprendulce.produccion.inventario.Inventario.cruzoMinimo(5, 0, 0)).isFalse();
     }
 
     /** El texto del aviso y el nivel de la barra. */

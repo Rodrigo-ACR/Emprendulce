@@ -140,11 +140,12 @@ services:
       POSTULACIONES_URI: http://postulaciones:8086
       REPORTES_URI: http://reportes:8087
       PRODUCCION_URI: http://produccion:8088
+      NOTIFICACIONES_URI: http://notificaciones:8085
       ORIGENES: ${URL_WEB:-https://localhost},http://localhost:5173
       TZ: America/Santiago
     # Abierto solo para el modo desarrollo (npm run dev en http://localhost:5173)
     ports: ["127.0.0.1:${BFF_PUERTO:-8080}:8080"]
-    depends_on: [usuarios, catalogo, pedidos, archivos, miga, postulaciones, reportes, produccion, redis]
+    depends_on: [usuarios, catalogo, pedidos, archivos, miga, postulaciones, reportes, produccion, notificaciones, redis]
 
   # ---------- La web construida (nginx), detrás de Caddy ----------
   frontend:
@@ -191,10 +192,12 @@ services:
       REDIS_HOST: redis
       REDIS_CLAVE: ${REDIS_CLAVE}
       FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID}
+      KAFKA: kafka:29092                # publica los avisos (insumo por acabarse, resumen de las 8:00)
       TZ: America/Santiago
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_started }
+      kafka: { condition: service_started }
 
   postulaciones:
     build: ./microservicios/postulaciones
@@ -309,11 +312,19 @@ services:
       URL_WEB: ${URL_WEB:-https://localhost}
       # Imágenes de los correos: públicas con HTTPS en Firebase Hosting (ver infraestructura/imagenes-correo)
       URL_IMAGENES: ${URL_IMAGENES:-https://localhost/correos/img}
+      # Rutas de avisos al celular: misma sesión que los demás (token de Firebase + Redis)
+      REDIS_HOST: redis
+      REDIS_CLAVE: ${REDIS_CLAVE}
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID}
+      # Llave de la cuenta de servicio de Firebase para mandar avisos. Si no está = modo prueba
+      FCM_CUENTA_SERVICIO: /app/claves/firebase/cuenta-servicio.json
       TZ: America/Santiago
     volumes:
       # En modo prueba los correos aparecen como .html en esta carpeta de tu PC
       - ./microservicios/notificaciones/correos-de-prueba:/app/correos-de-prueba
-    depends_on: [kafka, mongo]
+      # La carpeta de la llave, solo lectura (el archivo nunca va a GitHub)
+      - ./infraestructura/claves/firebase:/app/claves/firebase:ro
+    depends_on: [kafka, mongo, redis]
 
 volumes:
   pg_datos:

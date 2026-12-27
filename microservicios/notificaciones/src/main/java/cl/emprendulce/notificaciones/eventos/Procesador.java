@@ -3,6 +3,7 @@ package cl.emprendulce.notificaciones.eventos;
 import cl.emprendulce.notificaciones.config.PropiedadesCorreo;
 import cl.emprendulce.notificaciones.correo.Brevo;
 import cl.emprendulce.notificaciones.correo.Plantillas;
+import cl.emprendulce.notificaciones.push.Avisos;
 import cl.emprendulce.notificaciones.registro.Bitacora;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -31,12 +32,14 @@ public class Procesador {
     private final Brevo brevo;
     private final Bitacora bitacora;
     private final PropiedadesCorreo p;
+    private final Avisos avisos;
 
-    public Procesador(Plantillas plantillas, Brevo brevo, Bitacora bitacora, PropiedadesCorreo p) {
+    public Procesador(Plantillas plantillas, Brevo brevo, Bitacora bitacora, PropiedadesCorreo p, Avisos avisos) {
         this.plantillas = plantillas;
         this.brevo = brevo;
         this.bitacora = bitacora;
         this.p = p;
+        this.avisos = avisos;
     }
 
     /** Recibe el evento ya leído del JSON y lo reparte según su tipo. */
@@ -122,6 +125,10 @@ public class Procesador {
      * - PEDIDO_PAGADO: correo 05 (confirmación y boleta) a la clienta y 13 (pedido nuevo) a la pastelería.
      * - PEDIDO_LISTO: correo 06 a la clienta (solo retiro).
      * - PEDIDO_ACEPTADO (16), PEDIDO_EN_CAMINO (17), PEDIDO_ENTREGADO (08, para que opine) y PEDIDO_RECHAZADO (18, con el motivo).
+     * Avisos al celular de la pastelería:
+     * - PEDIDO_PAGADO: "Pedido nuevo".
+     * - PEDIDO_POR_VENCER: quedan pocos minutos para aceptarlo.
+     * - PEDIDO_VENCIDO: se canceló solo porque no se aceptó; a la clienta le llega el correo 18 con el motivo.
      */
     @SuppressWarnings("unchecked")
     public void procesarPedido(Map<String, Object> ev) throws Exception {
@@ -162,6 +169,26 @@ public class Procesador {
                 pa.put("items_html", filas(items));
                 pa.put("url_pedido", p.urlWeb() + "/panel/pedidos");
                 correo(texto(ev, "pasteleria_correo"), texto(ev, "pasteleria_nombre"), quien, "13", "13-pedido-nuevo", pa);
+
+                // Aviso al celular de la pastelería
+                avisar(texto(ev, "pasteleria_usuario_id"), "pedido_nuevo", "Pedido nuevo " + codigo,
+                        primerNombre(texto(ev, "clienta_nombre")) + " pidió " + productos(items) + " para el " + entrega + ". " + plazo(texto(ev, "aceptar_antes")),
+                        "pedido:" + codigo, "pedidos");
+            }
+            case "PEDIDO_POR_VENCER" -> {
+                String min = texto(ev, "minutos").isBlank() ? "5" : texto(ev, "minutos");
+                avisar(texto(ev, "pasteleria_usuario_id"), "pedido_por_vencer", "Quedan " + min + " minutos para aceptar " + codigo,
+                        "Si no lo aceptas, se cancela solo y se le devuelve la plata a " + primerNombre(texto(ev, "clienta_nombre")) + ".",
+                        "pedido:" + codigo, "pedidos");
+            }
+            case "PEDIDO_VENCIDO" -> {
+                avisar(texto(ev, "pasteleria_usuario_id"), "pedido_vencido", "Se canceló " + codigo,
+                        "No se aceptó a tiempo y se le devolvió la plata a " + primerNombre(texto(ev, "clienta_nombre")) + ".",
+                        "pedido:" + codigo, "pedidos");
+                correo(texto(ev, "clienta_correo"), texto(ev, "clienta_nombre"), quien, "18", "18-pedido-rechazado", Map.of(
+                        "pedido", codigo, "pasteleria", texto(ev, "pasteleria"),
+                        "motivo", "La pastelería no alcanzó a confirmarlo a tiempo. Te devolvimos el total.",
+                        "total", pesos(numero(ev.get("total")))));
             }
             case "PEDIDO_LISTO" -> {
                 String dir = texto(ev, "pasteleria_direccion");
@@ -210,6 +237,79 @@ public class Procesador {
                     "url_postular", p.urlWeb() + "/postula"));
             default -> log.info("Evento de postulación {} sin correo", tipo);
         }
+    }
+
+    /**
+     * Eventos de producción (tema produccion.eventos, los publica el microservicio de Producción). Solo avisos al celular:
+     * - INSUMO_POR_ACABARSE: el stock bajó del mínimo.
+     * - RESUMEN_DEL_DIA: a las 8:00, pedidos de hoy y qué insumos faltan.
+     */
+    @SuppressWarnings("unchecked")
+    public void procesarProduccion(Map<String, Object> ev) {
+        String tipo = texto(ev, "tipo");
+        String usuario = texto(ev, "usuarioId");
+        switch (tipo) {
+            case "INSUMO_POR_ACABARSE" -> avisar(usuario, "stock_bajo", "Se está acabando: " + texto(ev, "insumo"),
+                    "Quedan " + texto(ev, "stock") + " " + texto(ev, "unidad") + ". Súmalo al pedido del proveedor.", "inventario", "inventario");
+            case "RESUMEN_DEL_DIA" -> {
+                int pedidosHoy = numero(ev.get("pedidosHoy"));
+                List<String> bajos = ev.get("insumosBajos") instanceof List<?> l ? (List<String>) l : List.of();
+                avisar(usuario, "resumen_dia", tituloResumen(pedidosHoy), cuerpoResumen(numero(ev.get("productosHoy")), bajos), "produccion", "resumen");
+            }
+            default -> log.info("Evento de producción {} sin aviso", tipo);
+        }
+    }
+
+    /** "Buenos días, hoy tienes 5 pedidos" (o "1 pedido", o ninguno). */
+    static String tituloResumen(int pedidos) {
+        return switch (pedidos) {
+            case 0 -> "Buenos días, hoy no tienes pedidos para entregar";
+            case 1 -> "Buenos días, hoy tienes 1 pedido";
+            default -> "Buenos días, hoy tienes " + pedidos + " pedidos";
+        };
+    }
+
+    /** "Hornear: 3 productos. Por acabarse: Huevos y Manjar." */
+    static String cuerpoResumen(int productos, List<String> bajos) {
+        StringBuilder sb = new StringBuilder();
+        if (productos > 0) sb.append("Hornear: ").append(productos).append(productos == 1 ? " producto." : " productos.");
+        if (!bajos.isEmpty()) {
+            if (!sb.isEmpty()) sb.append(' ');
+            String lista = bajos.size() == 1 ? bajos.get(0)
+                    : String.join(", ", bajos.subList(0, bajos.size() - 1)) + " y " + bajos.get(bajos.size() - 1);
+            sb.append("Por acabarse: ").append(lista).append('.');
+        }
+        return sb.isEmpty() ? "Revisa tu producción del día." : sb.toString();
+    }
+
+    /** Manda el aviso sin cortar el evento si algo falla (el correo ya salió o sale igual). */
+    private void avisar(String usuarioId, String tipo, String titulo, String cuerpo, String enlace, String canal) {
+        try {
+            avisos.avisar(usuarioId, tipo, titulo, cuerpo, enlace, canal);
+        } catch (Exception e) {
+            log.error("No se pudo mandar el aviso {}: {}", tipo, e.getMessage());
+        }
+    }
+
+    /** "Acéptalo antes de las 13:05." con la hora de Chile; sin hora, un texto general. */
+    static String plazo(String aceptarAntes) {
+        try {
+            return "Acéptalo antes de las " + java.time.format.DateTimeFormatter.ofPattern("HH:mm").withZone(ZoneId.of("America/Santiago"))
+                    .format(Instant.parse(aceptarAntes)) + ".";
+        } catch (Exception e) {
+            return "Acéptalo pronto: si no, se cancela solo.";
+        }
+    }
+
+    /** "2 productos" o "1 producto", sumando las cantidades. */
+    static String productos(List<Map<String, Object>> items) {
+        int n = items.stream().mapToInt(i -> numero(i.get("cantidad"))).sum();
+        return n == 1 ? "1 producto" : n + " productos";
+    }
+
+    /** "Camila Soto" -> "Camila"; sin nombre, "la clienta". */
+    static String primerNombre(String nombre) {
+        return nombre == null || nombre.isBlank() ? "la clienta" : nombre.trim().split(" ")[0];
     }
 
     /**

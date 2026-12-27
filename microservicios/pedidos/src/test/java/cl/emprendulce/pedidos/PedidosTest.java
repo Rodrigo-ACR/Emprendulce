@@ -150,7 +150,7 @@ class PedidosTest {
         // Kafka recibió PEDIDO_PAGADO con lo que necesitan los correos 05 y 13
         ArgumentCaptor<String> msg = ArgumentCaptor.forClass(String.class);
         verify(kafka).send(eq("pedidos.eventos"), eq(codigo), msg.capture());
-        assertThat(msg.getValue()).contains("PEDIDO_PAGADO", "camila@gmail.com", "rosa@donarosa.cl", "Torta tres leches, 15 personas", "\"boleta\":");
+        assertThat(msg.getValue()).contains("PEDIDO_PAGADO", "camila@gmail.com", "rosa@donarosa.cl", "Torta tres leches, 15 personas", "\"boleta\":", "\"pasteleria_usuario_id\":\"00000000-0000-0000-0000-000000000002\"", "\"aceptar_antes\":\"");
         // Ya no se puede pagar dos veces
         mvc.perform(post("/pagos").with(camila()).contentType(MediaType.APPLICATION_JSON).content("{\"pedido\":\"" + codigo + "\"}"))
            .andExpect(status().isConflict());
@@ -255,6 +255,19 @@ class PedidosTest {
         vencimientos.cancelarNoAceptados();
         assertThat(db.queryForObject("select estado::text from pedidos.pedidos where codigo = ?", String.class, c)).isEqualTo("cancelado");
         assertThat(db.queryForObject("select count(*) from pedidos.pagos where pedido_id = (select id from pedidos.pedidos where codigo = ?) and estado = 'reembolsado'", Integer.class, c)).isEqualTo(1);
+        // Se avisa a la pastelería (con su usuario) para el celular
+        verify(kafka).send(eq("pedidos.eventos"), eq(c), org.mockito.ArgumentMatchers.argThat(m -> m.contains("PEDIDO_VENCIDO") && m.contains("pasteleria_usuario_id")));
+    }
+
+    /** A 5 minutos de vencer se avisa una sola vez. */
+    @Test @Order(7)
+    void avisaUnaVezAntesDeVencer() throws Exception {
+        String c = pedidoPagado();
+        db.update("update pedidos.pedidos set aceptar_antes = now() + interval '4 minutes' where codigo = ?", c);
+        vencimientos.avisarPorVencer();
+        vencimientos.avisarPorVencer();
+        verify(kafka, org.mockito.Mockito.times(1)).send(eq("pedidos.eventos"), eq(c), org.mockito.ArgumentMatchers.argThat(m -> m.contains("PEDIDO_POR_VENCER") && m.contains("\"minutos\":5")));
+        assertThat(db.queryForObject("select aviso_vencer_en is not null from pedidos.pedidos where codigo = ?", Boolean.class, c)).isTrue();
     }
 
     @Test @Order(8)

@@ -13,7 +13,7 @@ public class KafkaConfig {
      * entre cada intento. Después lo deja pasar para no trabar la cola (el error queda en el log y en MongoDB).
      */
     @Bean
-    DefaultErrorHandler manejoErrores() {
+    DefaultErrorHandler reintentosKafka() {
         return new DefaultErrorHandler(new FixedBackOff(2000L, 3L));
     }
 }

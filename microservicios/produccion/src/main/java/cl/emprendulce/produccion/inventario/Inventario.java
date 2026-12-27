@@ -1,6 +1,7 @@
 package cl.emprendulce.produccion.inventario;
 
 import cl.emprendulce.produccion.comun.ErrorNegocio;
+import cl.emprendulce.produccion.comun.Eventos;
 import cl.emprendulce.produccion.comun.Persona;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -26,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
  *  - Por acabarse: stock igual o menor al mínimo.
  *  - Faltante de mañana: lo que piden las recetas de los pedidos que se entregan mañana, menos el stock.
  *  - El nivel de la barra es stock / (mínimo x 2), hasta 1 (con el doble del mínimo se ve llena).
+ *  - Si un ajuste deja el stock en el mínimo o menos (y antes estaba sobre él), avisa al celular (INSUMO_POR_ACABARSE).
  */
 @Service
 public class Inventario {
@@ -38,9 +40,11 @@ public class Inventario {
     static final int MAXIMO = 200;
 
     private final NamedParameterJdbcTemplate db;
+    private final Eventos eventos;
 
-    public Inventario(NamedParameterJdbcTemplate db) {
+    public Inventario(NamedParameterJdbcTemplate db, Eventos eventos) {
         this.db = db;
+        this.eventos = eventos;
     }
 
     // ---------- Lo que se responde ----------
@@ -121,13 +125,39 @@ public class Inventario {
     public double ajustar(Persona p, UUID id, double cantidad) {
         UUID pa = soloPasteleria(p);
         if (cantidad == 0) throw new ErrorNegocio(HttpStatus.BAD_REQUEST, "Indica cuánto sumar o restar.");
-        // El "greatest" evita el error del check si se resta más de lo que hay: queda en 0
-        List<BigDecimal> r = db.queryForList("""
+        var params = new MapSqlParameterSource("c", BigDecimal.valueOf(cantidad)).addValue("id", id).addValue("pa", pa);
+        // 1. Lee cómo estaba (bloqueando la fila, por si se ajusta desde dos celulares a la vez)
+        List<Map<String, Object>> antes = db.queryForList("""
+                select stock, stock_minimo, nombre, unidad::text unidad from inventario.ingredientes
+                where id = :id and pasteleria_id = :pa for update""", params);
+        if (antes.isEmpty()) throw noExiste();
+        double viejo = ((BigDecimal) antes.get(0).get("stock")).doubleValue();
+        double minimo = ((BigDecimal) antes.get(0).get("stock_minimo")).doubleValue();
+        // 2. Suma o resta; el "greatest" deja 0 si se resta más de lo que hay
+        double nuevo = db.queryForObject("""
                 update inventario.ingredientes set stock = greatest(0, stock + :c)
-                where id = :id and pasteleria_id = :pa returning stock""",
-                new MapSqlParameterSource("c", BigDecimal.valueOf(cantidad)).addValue("id", id).addValue("pa", pa), BigDecimal.class);
-        if (r.isEmpty()) throw noExiste();
-        return r.get(0).doubleValue();
+                where id = :id and pasteleria_id = :pa returning stock""", params, BigDecimal.class).doubleValue();
+        // 3. Recién cruzó el mínimo: aviso al celular
+        if (cruzoMinimo(viejo, nuevo, minimo)) {
+            eventos.publicar("INSUMO_POR_ACABARSE", p.id().toString(), Map.of(
+                    "insumo", antes.get(0).get("nombre"), "stock", numero(nuevo), "unidad", unidadCorta((String) antes.get(0).get("unidad"), nuevo)));
+        }
+        return nuevo;
+    }
+
+    /** true si antes estaba sobre el mínimo y ahora quedó en el mínimo o menos (sin mínimo, nunca avisa). */
+    public static boolean cruzoMinimo(double antes, double ahora, double minimo) {
+        return minimo > 0 && antes > minimo && ahora <= minimo;
+    }
+
+    /** 2.0 -> "2"; 0.5 -> "0,5". */
+    static String numero(double v) {
+        return v == Math.rint(v) ? String.valueOf((long) v) : String.format(ES, "%.1f", v);
+    }
+
+    /** "unidad" -> "unidades" (o "unidad" si es 1); las demás quedan igual. */
+    static String unidadCorta(String unidad, double v) {
+        return "unidad".equals(unidad) ? (v == 1 ? "unidad" : "unidades") : unidad;
     }
 
     /** Borra un insumo y lo saca de las recetas. */

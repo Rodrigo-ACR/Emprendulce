@@ -336,12 +336,12 @@ public class Pedidos {
         return actual;
     }
 
-    /** Los datos que necesitan los correos de un pedido (clienta, pastelería, líneas, montos). */
+    /** Los datos que necesitan los correos y avisos de un pedido (clienta, pastelería y su usuario, líneas, montos, plazo para aceptar). */
     public Map<String, Object> datosCorreo(String codigo) {
         Map<String, Object> d = new LinkedHashMap<>(db.queryForMap("""
-                select pe.id, pe.tipo_entrega::text tipo_entrega, pe.entrega_programada, pe.subtotal, pe.despacho, pe.comision, pe.total,
+                select pe.id, pe.tipo_entrega::text tipo_entrega, pe.entrega_programada, pe.aceptar_antes, pe.subtotal, pe.despacho, pe.comision, pe.total,
                        pe.alergia_avisada, uc.nombre clienta_nombre, uc.correo clienta_correo, pa.nombre pasteleria, pa.direccion || ', ' || pa.comuna pasteleria_direccion,
-                       up.nombre pasteleria_nombre, up.correo pasteleria_correo,
+                       up.id::text pasteleria_usuario_id, up.nombre pasteleria_nombre, up.correo pasteleria_correo,
                        d.calle dir_calle, d.numero dir_numero, d.depto dir_depto, d.comuna dir_comuna,
                        (select g.boleta from pedidos.pagos g where g.pedido_id = pe.id and g.estado = 'aprobado' limit 1) boleta
                 from pedidos.pedidos pe
@@ -357,6 +357,10 @@ public class Pedidos {
         Object e = d.get("entrega_programada");
         d.put("entrega_programada", e instanceof java.sql.Timestamp t ? t.toInstant().toString()
                 : e instanceof OffsetDateTime o ? o.toInstant().toString() : String.valueOf(e));
+        // Hasta cuándo puede aceptar la pastelería (para el aviso al celular); null si no aplica
+        Object a = d.get("aceptar_antes");
+        d.put("aceptar_antes", a instanceof java.sql.Timestamp t ? t.toInstant().toString()
+                : a instanceof OffsetDateTime o ? o.toInstant().toString() : null);
         return d;
     }
 
