@@ -10,3 +10,5 @@ pymongo==4.20.3
 httpx==0.29.0
 # Verificar el token de Firebase
 PyJWT[crypto]==2.15.0
+
+tzdata

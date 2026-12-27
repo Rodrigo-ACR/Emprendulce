@@ -140,12 +140,25 @@ def ver_producto(persona: Persona, producto_id: str) -> dict:
         "se_puede_personalizar": d.get("personalizable", False)}}
 
 
+def _hora_chile(fecha):
+    """Convierte la fecha UTC del catalogo a hora de Chile."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    # Si el pack no trae fecha, no hay nada que convertir
+    if not fecha:
+        return None
+    # La Z del final indica UTC
+    utc = datetime.fromisoformat(fecha.replace("Z", "+00:00"))
+    # Cambia a la zona de Santiago (considera el horario de verano)
+    return utc.astimezone(ZoneInfo("America/Santiago")).strftime("%d-%m-%Y a las %H:%M")
+
 def ver_packs(persona: Persona) -> dict:
     """Packs sorpresa vigentes cerca (Catálogo)."""
     packs = _get(f"{config.catalogo_url}/catalogo/packs")
-    return {"datos": {"packs": [{"titulo": k.get("titulo"), "pasteleria": (k.get("pasteleria") or {}).get("nombre"),
+    # Catalogo entrega 'pasteleria' como texto con el nombre
+    return {"datos": {"packs": [{"titulo": k.get("titulo"), "pasteleria": k.get("pasteleria"),
                                  "precio": k.get("precio"), "precio_original": k.get("precioOriginal"),
-                                 "disponibles": k.get("disponibles"), "retiro_hasta": k.get("retiroHasta")} for k in packs[:5]]
+                                 "disponibles": k.get("disponibles"), "retiro_hasta": _hora_chile(k.get("retiroHasta"))} for k in packs[:5]]
                       or [], "nota": None if packs else "Ahora no hay packs sorpresa cerca."}}
 
 
