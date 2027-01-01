@@ -9,6 +9,7 @@ import Estado from '../../components/Estado/Estado.jsx';
 import { useDatos } from '../../hooks/useDatos.js';
 import { useArchivoPrivado } from '../../hooks/useArchivoPrivado.js';
 import { postulacionesAdmin, decidirPostulacion } from '../../services/postulaciones.js';
+import { fechaChile } from '../../utils/fechas.js';
 
 const UMBRAL = 120;   // píxeles que hay que arrastrar para decidir
 
@@ -142,7 +143,7 @@ export default function AdminPostulaciones() {
             {dx > 40 && <span className="marca si" style={{ opacity: Math.min(1, dx / UMBRAL) }}>APROBAR</span>}
             {dx < -40 && <span className="marca no" style={{ opacity: Math.min(1, -dx / UMBRAL) }}>RECHAZAR</span>}
             <div>
-              <small style={{ color: 'var(--color-texto-suave)' }}>{p.numero}, recibida el {new Date(p.creado_en).toLocaleDateString('es-CL')}</small>
+              <small style={{ color: 'var(--color-texto-suave)' }}>{p.numero}, recibida el {fechaChile(p.creado_en)}</small>
               <h2>{p.nombre_pasteleria}</h2>
             </div>
             {p.rechazos_previos > 0 && <p className="aviso">Esta persona ya tuvo {p.rechazos_previos} postulación(es) rechazada(s).</p>}

@@ -102,7 +102,11 @@ class CatalogoTest {
         mvc.perform(get("/pastelerias?lat=-33.611&lng=-70.5752")).andExpect(jsonPath("$[0].slug").value("dona-rosa"));
         // Los packs de prueba se renuevan para que estén vigentes (si no, la prueba depende de la hora)
         db.update("update merma.packs_merma set retiro_hasta = now() + interval '3 hours' where retiro_hasta < now() + interval '1 hour'");
-        mvc.perform(get("/catalogo/packs")).andExpect(jsonPath("$.length()", greaterThanOrEqualTo(2)));
+        mvc.perform(get("/catalogo/packs")).andExpect(jsonPath("$.length()", greaterThanOrEqualTo(2)))
+                // Dónde se retira y la hora límite en hora de Chile (termina en -03:00 o -04:00, nunca en Z)
+                .andExpect(jsonPath("$[0].direccion").isNotEmpty())
+                .andExpect(jsonPath("$[0].comuna").isNotEmpty())
+                .andExpect(jsonPath("$[0].retiroHasta", org.hamcrest.Matchers.matchesPattern(".*-0[34]:00$")));
     }
 
     // ---------- Panel ----------

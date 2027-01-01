@@ -133,7 +133,15 @@ def responder(persona: Persona, texto: str) -> dict:
         d = herramientas.ejecutar(persona, "ver_packs", {})["datos"]
         if not d.get("packs"):
             return {"texto": "Ahora no hay packs sorpresa cerca. Aparecen al final del día, cuando a las pastelerías les sobra algo."}
-        return {"texto": "Packs sorpresa de hoy: " + "; ".join(f"{k['titulo']} de {k['pasteleria']} a {_pesos(k['precio'])}" for k in d["packs"]) + "."}
+        # Cada pack con precio, dónde se retira y hasta qué hora (hora de Chile)
+        def pack(k):
+            t = f"{k['titulo']} de {k['pasteleria']} a {_pesos(k['precio'])}"
+            if k.get("retiro_en"):
+                t += f", se retira en {k['retiro_en']}"
+            if k.get("retiro_hasta"):
+                t += f" hasta el {k['retiro_hasta']}"
+            return t
+        return {"texto": "Packs sorpresa de hoy: " + "; ".join(pack(k) for k in d["packs"]) + "."}
 
     # 5. Recetas: del recetario de Miga, se muestran en el papelito
     if any(p in t for p in _RECETA):

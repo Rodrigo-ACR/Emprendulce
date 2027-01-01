@@ -73,6 +73,8 @@ public final class Vistas {
                           double promedio, int totalResenas, String colorEstrellas, String nivel, Double distanciaKm,
                           boolean delMomento, int totalProductos, List<TarjetaProducto> productos) {}
 
+    /** Pack sorpresa: retiroHasta en hora de Chile; direccion y comuna, dónde se retira. */
     public record Pack(String id, String titulo, String descripcion, int precioOriginal, int precio, int disponibles,
-                       String retiroHasta, double distanciaKm, String pasteleria, String slug, String nivel) {}
+                       String retiroHasta, double distanciaKm, String pasteleria, String slug, String nivel,
+                       String direccion, String comuna) {}
 }

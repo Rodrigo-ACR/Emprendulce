@@ -12,6 +12,7 @@ import { api } from '../../services/api.js';
 import { pesos } from '../../utils/formato.js';
 import MisDatos from './MisDatos.jsx';
 import MisFavoritos from './MisFavoritos.jsx';
+import { fechaChile } from '../../utils/fechas.js';
 
 const Marco = styled.div`
   max-width: 860px;
@@ -99,7 +100,7 @@ export default function Cuenta() {
           {pedidos.datos?.length === 0 && <Estado texto="Todavía no tienes pedidos." />}
           {pedidos.datos?.map((p) => (
             <Link className="pedido" key={p.codigo} to={`/pedido/${p.codigo}`}>
-              <span><b>{p.codigo}</b> en {p.pasteleria}<br /><small>{new Date(p.creado_en).toLocaleDateString('es-CL')}, {p.productos} producto(s)</small></span>
+              <span><b>{p.codigo}</b> en {p.pasteleria}<br /><small>{fechaChile(p.creado_en)}, {p.productos} producto(s)</small></span>
               <span style={{ display: 'flex', gap: 12, alignItems: 'center' }}><Chip tipo={p.estado === 'cancelado' ? 'aviso' : 'normal'}>{ESTADOS[p.estado]}</Chip><b>{pesos(p.total)}</b></span>
             </Link>
           ))}

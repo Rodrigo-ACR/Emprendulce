@@ -174,6 +174,25 @@ def test_pedidos_con_el_token_de_la_persona(monkeypatch):
     assert vistos["url"].endswith("/pedidos/mios") and vistos["auth"].startswith("Bearer ey")
 
 
+def test_packs_con_direccion_y_hora_de_chile(monkeypatch):
+    """Los packs dicen dónde se retiran y la hora en Chile (venga en UTC o ya con -03:00)."""
+    def falso(request):
+        return httpx.Response(200, json=[
+            {"titulo": "Pack sorpresa dulce", "pasteleria": "Pastelería Doña Rosa", "precio": 15490, "precioOriginal": 38780,
+             "disponibles": 2, "retiroHasta": "2026-12-27T01:00Z", "direccion": "Av. Concha y Toro 1234", "comuna": "Puente Alto"},
+            {"titulo": "Pack de kuchen", "pasteleria": "El Kuchen del Sur", "precio": 5990, "precioOriginal": 12000,
+             "disponibles": 1, "retiroHasta": "2026-12-26T22:00-03:00"}])
+    monkeypatch.setattr(herramientas, "cliente_http", lambda: httpx.Client(transport=httpx.MockTransport(falso)))
+    camila = herramientas.Persona("y", "Camila", "cliente", None, "t")
+    packs = herramientas.ejecutar(camila, "ver_packs", {})["datos"]["packs"]
+    assert packs[0]["retiro_en"] == "Av. Concha y Toro 1234, Puente Alto"
+    assert packs[0]["retiro_hasta"] == "26-12-2026 a las 22:00"      # 01:00 UTC = 22:00 en Chile (verano)
+    assert packs[1]["retiro_hasta"] == "26-12-2026 a las 22:00"      # ya venía en hora de Chile
+    assert packs[1]["retiro_en"] is None                              # sin dirección no inventa una
+    r = escribir("¿hay packs sorpresa?")
+    assert "se retira en Av. Concha y Toro 1234, Puente Alto hasta el 26-12-2026 a las 22:00" in r["texto"]
+
+
 # ------------------------------------------------------------------ modo IA (Groq simulado)
 
 def _groq(respuestas, llamados):

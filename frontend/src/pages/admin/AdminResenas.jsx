@@ -8,6 +8,7 @@ import Cargando from '../../components/Cargando/Cargando.jsx';
 import Estado from '../../components/Estado/Estado.jsx';
 import { useDatos } from '../../hooks/useDatos.js';
 import { resenasReportadas, moderarResena } from '../../services/reportes.js';
+import { fechaHoraChile } from '../../utils/fechas.js';
 
 const Marco = styled.div`
   display: grid;
@@ -58,7 +59,7 @@ export default function AdminResenas() {
               <Estrellas promedio={r.estrellas} id={`r-${r.id}`} />
               <blockquote>{r.texto || <i>Sin texto</i>}</blockquote>
               {r.respuesta && <small>Respuesta de la pastelería: {r.respuesta}</small>}
-              <small style={{ color: 'var(--color-texto-suave)' }}>Reportada el {new Date(r.reportada_en).toLocaleString('es-CL', { hour12: false })}</small>
+              <small style={{ color: 'var(--color-texto-suave)' }}>Reportada el {fechaHoraChile(r.reportada_en)}</small>
               <div className="botones">
                 <Boton variante="contorno" onClick={() => decidir(r, 'mantener')} disabled={ocupada === r.id}>Mantener</Boton>
                 <Boton variante="peligro" onClick={() => decidir(r, 'ocultar')} disabled={ocupada === r.id}>Ocultar</Boton>

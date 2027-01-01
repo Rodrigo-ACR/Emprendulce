@@ -423,19 +423,29 @@ public class CatalogoRepositorio {
         return salida;
     }
 
-    /** Packs sorpresa vigentes a menos de km del punto, del más cercano al más lejano. */
+    /**
+     * Packs sorpresa vigentes a menos de km del punto, del más cercano al más lejano.
+     * Trae la dirección de retiro (la misma que la pastelería muestra en su perfil público)
+     * y la hora límite en hora de Chile ("2026-12-26T22:00-03:00"), para que nadie la lea como UTC.
+     */
     public List<Pack> packs(double lat, double lng, double km) {
         var p = new MapSqlParameterSource("lat", lat).addValue("lng", lng).addValue("metros", Math.min(km, 50) * 1000);
         return db.query("""
                 select v.id, v.titulo, v.descripcion, v.precio_original, v.precio, v.disponibles, v.retiro_hasta, v.nivel,
                        round((ST_Distance(v.ubicacion, ST_MakePoint(:lng, :lat)::geography) / 1000)::numeric, 1) distancia,
-                       v.pasteleria, pa.slug
+                       v.pasteleria, pa.slug, pa.direccion, pa.comuna
                 from merma.v_packs_vigentes v join catalogo.pastelerias pa on pa.id = v.pasteleria_id
                 where ST_DWithin(v.ubicacion, ST_MakePoint(:lng, :lat)::geography, :metros)
                 order by distancia""", p,
                 (r, i) -> new Pack(r.getString("id"), r.getString("titulo"), r.getString("descripcion"), r.getInt("precio_original"),
-                        r.getInt("precio"), r.getInt("disponibles"), r.getObject("retiro_hasta", java.time.OffsetDateTime.class).toString(),
-                        r.getDouble("distancia"), r.getString("pasteleria"), r.getString("slug"), r.getString("nivel")));
+                        r.getInt("precio"), r.getInt("disponibles"), horaChile(r.getObject("retiro_hasta", java.time.OffsetDateTime.class)),
+                        r.getDouble("distancia"), r.getString("pasteleria"), r.getString("slug"), r.getString("nivel"),
+                        r.getString("direccion"), r.getString("comuna")));
+    }
+
+    /** La misma hora, escrita con la zona de Chile (considera el horario de verano). */
+    static String horaChile(java.time.OffsetDateTime t) {
+        return t.atZoneSameInstant(java.time.ZoneId.of("America/Santiago")).toOffsetDateTime().toString();
     }
 
     // ----- Piezas de SQL que se repiten: la tarjeta de producto con su precio más bajo -----

@@ -10,6 +10,7 @@ import { useCarrito } from '../../hooks/useCarrito.jsx';
 import { detallePedido, iniciarPago, irAPagar } from '../../services/pedidos.js';
 import { pesos } from '../../utils/formato.js';
 import OpinarPedido from '../../components/OpinarPedido/OpinarPedido.jsx';
+import { formatearChile } from '../../utils/fechas.js';
 
 const Marco = styled.div`
   max-width: 820px;
@@ -71,7 +72,7 @@ export default function Seguimiento() {
 
   const pasos = ['pagado', 'aceptado', 'preparando', 'listo', ...(p.tipo_entrega === 'despacho' ? ['en_camino'] : []), 'entregado'];
   const hechos = new Set(p.historial.map((h) => h.estado));
-  const entrega = new Date(p.entrega_programada).toLocaleString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hour12: false });
+  const entrega = formatearChile(p.entrega_programada, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
   return (
     <Marco>

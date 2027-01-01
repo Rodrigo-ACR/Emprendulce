@@ -141,7 +141,7 @@ def ver_producto(persona: Persona, producto_id: str) -> dict:
 
 
 def _hora_chile(fecha):
-    """Convierte la fecha UTC del catalogo a hora de Chile."""
+    """Convierte la fecha del catalogo a hora de Chile (sirve si viene en UTC con Z o ya con -03:00)."""
     from datetime import datetime
     from zoneinfo import ZoneInfo
     # Si el pack no trae fecha, no hay nada que convertir
@@ -152,13 +152,20 @@ def _hora_chile(fecha):
     # Cambia a la zona de Santiago (considera el horario de verano)
     return utc.astimezone(ZoneInfo("America/Santiago")).strftime("%d-%m-%Y a las %H:%M")
 
+def _donde_retirar(k: dict) -> str | None:
+    """'Av. Concha y Toro 1234, Puente Alto' con la dirección y comuna del pack (None si el catálogo no las trae)."""
+    partes = [x for x in (k.get("direccion"), k.get("comuna")) if x]
+    return ", ".join(partes) or None
+
+
 def ver_packs(persona: Persona) -> dict:
-    """Packs sorpresa vigentes cerca (Catálogo)."""
+    """Packs sorpresa vigentes cerca (Catálogo), con dónde y hasta qué hora se retiran."""
     packs = _get(f"{config.catalogo_url}/catalogo/packs")
-    # Catalogo entrega 'pasteleria' como texto con el nombre
+    # Catalogo entrega 'pasteleria' como texto con el nombre, y la dirección pública de la pastelería
     return {"datos": {"packs": [{"titulo": k.get("titulo"), "pasteleria": k.get("pasteleria"),
                                  "precio": k.get("precio"), "precio_original": k.get("precioOriginal"),
-                                 "disponibles": k.get("disponibles"), "retiro_hasta": _hora_chile(k.get("retiroHasta"))} for k in packs[:5]]
+                                 "disponibles": k.get("disponibles"), "retiro_en": _donde_retirar(k),
+                                 "retiro_hasta": _hora_chile(k.get("retiroHasta"))} for k in packs[:5]]
                       or [], "nota": None if packs else "Ahora no hay packs sorpresa cerca."}}
 
 

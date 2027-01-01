@@ -1,0 +1,4 @@
+-- Lista de productos para buscar fotos (la usa fotos.ps1 lista).
+-- Primero los que no tienen foto. "archivo" es el nombre que debe llevar la imagen (sin la extensión).
+-- Se corre dentro del contenedor de PostgreSQL y deja el archivo en /tmp/lista-fotos.csv.
+\copy (select pa.slug || '__' || pr.slug as archivo, pa.nombre as pasteleria, pr.nombre as producto, coalesce(c.nombre, '') as categoria, case when pr.foto is null then 'no' else 'si' end as tiene_foto, (select count(*) from archivos.producto_fotos f where f.producto_id = pr.id) as fotos_extra, pr.id as producto_id, pa.id as pasteleria_id from catalogo.productos pr join catalogo.pastelerias pa on pa.id = pr.pasteleria_id left join catalogo.categorias c on c.id = pr.categoria_id where pr.eliminado_en is null order by (pr.foto is not null), pa.nombre, pr.nombre) to '/tmp/lista-fotos.csv' with (format csv, header, encoding 'UTF8')

@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import styled from 'styled-components';
 import Icono from '../Icono/Icono.jsx';
 import { pesos } from '../../utils/formato.js';
+import { horaChile } from '../../utils/fechas.js';
 
 // Tarjeta oscura de un pack sorpresa Merma Cero, con su nivel (oro, plata, bronce).
 const COLOR = { oro: 'var(--color-oro)', plata: 'var(--color-plata)', bronce: 'var(--color-bronce)' };
@@ -23,8 +24,10 @@ const Tarjeta = styled(Link)`
 `;
 
 export default function TarjetaPack({ k }) {
-  // Hora de retiro en formato 20:30
-  const hasta = new Date(k.retiroHasta).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false });
+  // Hora de retiro en formato 20:30, siempre en hora de Chile
+  const hasta = horaChile(k.retiroHasta);
+  // Dónde se retira: dirección y comuna públicas de la pastelería
+  const donde = [k.direccion, k.comuna].filter(Boolean).join(', ');
   return (
     <Tarjeta to={`/p/${k.slug}`} $nivel={k.nivel}>
       <span className="nivel">
@@ -33,6 +36,7 @@ export default function TarjetaPack({ k }) {
       </span>
       <h3>{k.titulo}</h3>
       <span className="pa">{k.pasteleria}, a {String(k.distanciaKm).replace('.', ',')} km. Retiro hasta las {hasta}</span>
+      {donde && <span className="pa">Se retira en {donde}</span>}
       <div className="precio"><s>{pesos(k.precioOriginal)}</s><b>{pesos(k.precio)}</b></div>
       <span className="pa">Quedan {k.disponibles}</span>
     </Tarjeta>

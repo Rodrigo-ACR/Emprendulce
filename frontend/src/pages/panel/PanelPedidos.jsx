@@ -9,6 +9,7 @@ import Estado from '../../components/Estado/Estado.jsx';
 import { useDatos } from '../../hooks/useDatos.js';
 import { tableroPedidos, cambiarEstadoPedido, verAjustesPedidos, cambiarTiempoAceptar } from '../../services/pedidos.js';
 import { pesos } from '../../utils/formato.js';
+import { formatearChile } from '../../utils/fechas.js';
 
 // Columnas del tablero y qué estados van en cada una
 const COLUMNAS = [
@@ -135,7 +136,7 @@ export default function PanelPedidos() {
                 return (
                   <article className={`tarjeta${p.estado === 'pagado' ? ' urgente' : ''}`} key={p.codigo}>
                     <b>{p.codigo}, {p.clienta}</b>
-                    <span>{p.tipo_entrega === 'despacho' ? 'Despacho' : 'Retiro'} el {new Date(p.entrega_programada).toLocaleString('es-CL', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}</span>
+                    <span>{p.tipo_entrega === 'despacho' ? 'Despacho' : 'Retiro'} el {formatearChile(p.entrega_programada, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
                     {p.items.map((it, i) => <span key={i}>{it.cantidad} x {it.nombre}{it.texto && `. Escribir: "${it.texto}"`}</span>)}
                     {p.alergia_avisada && <span className="alergia"><Icono nombre="alerta" tam={16} />Alergia: {p.alergia_avisada}</span>}
                     {p.nota && <span>Nota: {p.nota}</span>}

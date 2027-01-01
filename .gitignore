@@ -26,3 +26,6 @@ infraestructura/imagenes-correo/publico/
 .idea/
 
 infraestructura/claves/firebase/
+
+# Imágenes para subir en lote (herramientas/fotos-productos)
+herramientas/fotos-productos/fotos-para-subir/

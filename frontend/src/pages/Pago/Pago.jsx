@@ -6,6 +6,7 @@ import Estado from '../../components/Estado/Estado.jsx';
 import { useCarrito } from '../../hooks/useCarrito.jsx';
 import { crearPedido, iniciarPago, irAPagar, misDirecciones } from '../../services/pedidos.js';
 import { pesos } from '../../utils/formato.js';
+import { chileAIso, diaChile } from '../../utils/fechas.js';
 
 const Marco = styled.form`
   display: grid;
@@ -30,12 +31,8 @@ const Marco = styled.form`
 // Horas que se pueden elegir para retiro o despacho
 const HORAS = ['10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00'];
 
-// Fecha local en formato AAAA-MM-DD, sumando días
-function dia(sumar) {
-  const d = new Date();
-  d.setDate(d.getDate() + sumar);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
+// Fecha de hoy en Chile más los días pedidos, en formato AAAA-MM-DD (no depende de la zona del computador)
+const dia = (sumar) => diaChile(sumar);
 
 export default function Pago() {
   const { pasteleria, items, subtotal, anticipo } = useCarrito();
@@ -78,7 +75,8 @@ export default function Pago() {
         tipoEntrega: tipo,
         direccionId: tipo === 'despacho' && direccionId ? direccionId : null,
         direccionNueva: tipo === 'despacho' && !direccionId ? nueva : null,
-        entrega: new Date(`${fecha}T${hora}:00`).toISOString(),
+        // La fecha y hora elegidas son de Chile: se pasan a UTC sin usar la zona del computador
+        entrega: chileAIso(fecha, hora),
         nota: nota.trim() || null,
         alergia: alergia.trim() || null,
       });
